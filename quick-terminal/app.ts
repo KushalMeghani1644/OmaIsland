@@ -18,9 +18,9 @@ import { readFileSync } from "node:fs"
 // sent at all.
 
 const CONFIRM_ITEMS = [
-  { value: "stay", label: "Stay", hint: "enter", icon: "›", tone: "normal" },
-  { value: "background", label: "Keep running in background", hint: "b", icon: "›", tone: "normal" },
-  { value: "kill", label: "Fully close (kill)", hint: "k", icon: "›", tone: "danger" },
+  { value: "stay", label: "Stay", hint: "enter", detail: "Return to the terminal", tone: "normal" },
+  { value: "background", label: "Keep running in background", hint: "b", detail: "Reopen from the pill whenever you need it", tone: "normal" },
+  { value: "kill", label: "Fully close (kill)", hint: "k", detail: "Ends the shell and its processes for good", tone: "danger" },
 ] as const
 type ConfirmChoice = (typeof CONFIRM_ITEMS)[number]["value"]
 type JsonMessage = { type?: string; [key: string]: unknown }
@@ -252,8 +252,8 @@ function pillTheme(): Theme {
 }
 
 function panelSize() {
-  const width = Math.max(18, Math.min(64, columns - 2))
-  const height = Math.max(6, Math.min(13, rows))
+  const width = Math.max(18, Math.min(66, columns - 2))
+  const height = Math.max(8, Math.min(16, rows - 2))
   return { width, height, x: Math.floor((columns - width) / 2), y: Math.floor((rows - height) / 2) }
 }
 
@@ -301,30 +301,46 @@ function comm(pid: number): string {
   try { return readFileSync(`/proc/${pid}/comm`, "utf8").trim() } catch { return "" }
 }
 
+function keycap(frame: Frame, x: number, y: number, label: string, active: boolean) {
+  const width = widthOf(label) + 2
+  paint(frame, { x, y, columns: width, rows: 1 }, {
+    bg: mixColor(themeChip(), themeFg(), active ? 0.20 : 0.08),
+  })
+  text(frame, x + 1, y, label, { fg: active ? themeFg() : themeDim(), bold: active })
+  return width
+}
+
 function renderPanel(frame: Frame) {
   const rect = frame.rect
   paint(frame, rect, { bg: themeChip() })
   const inner = drawBox(frame.cells, rect, {
     border: "rounded",
-    style: frame.styles.style({ fg: mixColor(themeDim(), themeBg(), 0.25) }),
+    style: frame.styles.style({ fg: mixColor(themeDim(), themeAccent(), 0.55) }),
     title: " Close terminal? ",
     titleStyle: frame.styles.style({ fg: themeAccent(), bold: true }),
   })
 
   const info = processSnapshot()
   const cwdLabel = CWD.startsWith(HOME) ? "~" + CWD.slice(HOME.length) : CWD
-  const status = info.running
-    ? "● " + info.commands.slice(0, 3).join(" · ") + " · running"
-    : "● shell idle · " + SHELL_NAME
   const seconds = runningSince > 0 ? Math.max(0, Math.floor((Date.now() - runningSince) / 1000)) : 0
-  const elapsed = info.running && seconds > 0 ? " · " + formatElapsed(seconds) : ""
-  const compact = inner.rows < 10
+  const elapsed = info.running && seconds > 0 ? "  " + formatElapsed(seconds) : ""
+  const status = info.running
+    ? "● " + info.commands.slice(0, 3).join(" · ") + " · running" + elapsed
+    : "● shell idle"
+  const compact = inner.rows < 14
+
   if (!compact) {
-    text(frame, inner.x + 2, inner.y + 1, SHELL_NAME + "  " + cwdLabel, { fg: themeFg() }, inner)
-    text(frame, inner.x + 2, inner.y + 2, status + elapsed, { fg: info.running ? themeSuccess() : themeDim() }, inner)
+    text(frame, inner.x + 2, inner.y + 1, SHELL_NAME, { fg: themeFg(), bold: true }, inner)
+    text(frame, inner.x + 4 + widthOf(SHELL_NAME), inner.y + 1, cwdLabel, { fg: themeDim() }, inner)
+    text(frame, inner.x + 2, inner.y + 2, status, {
+      fg: info.running ? themeSuccess() : themeDim(),
+      bold: info.running,
+    }, inner)
   }
 
-  const itemY = compact ? inner.y + 1 : inner.y + 4
+  const itemY = inner.y + (compact ? 1 : 4)
+  const step = compact ? 1 : 3
+  const itemColumns = inner.columns - 2
   Listbox.Root(
     frame,
     {
@@ -336,25 +352,41 @@ function renderPanel(frame: Frame) {
       onValueChange: (value: string) => { confirmChoice = value as ConfirmChoice },
     },
     (root) => {
-      Listbox.Content(root, { x: inner.x + 1, y: itemY, columns: inner.columns - 2, rows: CONFIRM_ITEMS.length }, (content) => {
+      Listbox.Content(root, { x: inner.x + 1, y: itemY, columns: itemColumns, rows: step * CONFIRM_ITEMS.length }, (content) => {
         CONFIRM_ITEMS.forEach((item, index) => {
-          Listbox.Item(content, { x: inner.x + 1, y: itemY + index, columns: inner.columns - 2, rows: 1 }, (part) => {
+          Listbox.Item(content, { x: inner.x + 1, y: itemY + index * step, columns: itemColumns, rows: compact ? 1 : 2 }, (part) => {
             const active = content.api.current() === item.value
             const danger = item.tone === "danger"
-            if (active) paint(part.frame, part.rect, { bg: mixColor(themeChip(), themeFg(), 0.12) })
-            text(part.frame, part.rect.x + 1, part.rect.y, active ? "▸" : " ", { fg: themeAccent() }, part.rect)
-            text(part.frame, part.rect.x + 3, part.rect.y, item.label, {
-              fg: danger ? themeUrgent() : (active ? themeFg() : themeDim()),
+            const labelColor = danger ? themeUrgent() : (active ? themeFg() : themeDim())
+            if (active) {
+              paint(part.frame, part.rect, { bg: mixColor(themeChip(), themeFg(), 0.10) })
+              paint(part.frame, { x: part.rect.x, y: part.rect.y, columns: 1, rows: part.rect.rows }, { bg: themeAccent() })
+            }
+            text(part.frame, part.rect.x + 2, part.rect.y, active ? "▸" : "·", {
+              fg: active ? themeAccent() : mixColor(themeDim(), themeBg(), 0.2),
               bold: active,
             }, part.rect)
-            const hint = "[" + item.hint + "]"
-            text(part.frame, part.rect.x + part.rect.columns - widthOf(hint) - 1, part.rect.y, hint, { fg: themeDim() }, part.rect)
+            text(part.frame, part.rect.x + 4, part.rect.y, item.label, { fg: labelColor, bold: active || danger }, part.rect)
+            const hint = item.hint
+            const hintWidth = widthOf(hint) + 2
+            keycap(part.frame, part.rect.x + part.rect.columns - hintWidth - 1, part.rect.y, hint, active)
+            if (!compact) {
+              text(part.frame, part.rect.x + 4, part.rect.y + 1, item.detail, {
+                fg: mixColor(danger ? themeUrgent() : themeDim(), themeChip(), 0.28),
+              }, part.rect)
+            }
           }, { value: item.value, label: item.label })
         })
       })
     },
   )
 
+  if (!compact) {
+    const separatorY = itemY + 2 * step - 1
+    text(frame, inner.x + 3, separatorY, "─".repeat(Math.max(1, inner.columns - 6)), {
+      fg: mixColor(themeDim(), themeBg(), 0.62),
+    }, inner)
+  }
   text(frame, inner.x + 2, inner.y + inner.rows - 1, "↑↓ move  ·  enter choose  ·  esc back", { fg: themeDim() }, inner)
 }
 
