@@ -15,6 +15,7 @@ import qs.Commons as Commons
 import qs.Ui as Ui
 import "ui"
 import "BatteryModel.js" as BatteryModel
+import "ClipboardModel.js" as ClipboardModel
 import "LauncherModel.js" as LauncherModel
 import "IslandMenus.js" as IslandMenus
 import "Lyrics.js" as Lyrics
@@ -25,9 +26,9 @@ import "/usr/share/omarchy/shell/plugins/menu/MenuModel.js" as OmarchyMenuModel
 Item { id: root; property var shell: null; property var manifest: null; property var settings: ({}); property var stringsObj: strings; readonly property date clockDate: clock.date; readonly property bool idle: takeover===""&&!expanded
   readonly property bool cardsHidden: settingsMenuOpen||trayMenuOpen||launcherOpen||terminalOpen; readonly property bool card0: takeover===""&&expanded&&!cardsHidden&&page===0
   readonly property bool card1: takeover===""&&expanded&&!cardsHidden&&page===1; readonly property bool card2: takeover===""&&expanded&&!cardsHidden&&page===2; readonly property bool card3: takeover===""&&expanded&&!cardsHidden&&page===3
-  property var launcherInput: null; property var launcherList: null; property var trayMenuList: null; property var terminalFocus: null; property var wifiPasswordInput: null; property var wifiIdentityInput: null
+  property var launcherInput: null; property var launcherList: null; property var trayMenuList: null; property var terminalFocus: null; property var wifiPasswordInput: null; property var wifiIdentityInput: null; property var clipboardInput: null; property var clipboardList: null
   property var activePowerProfileProcRef: activePowerProfileProc; property var agentsProcRef: agentsProc; property var barWidgetsProcRef: barWidgetsProc; property var batteryStatusProcRef: batteryStatusProc
-  property var batteryUsageFileRef: batteryUsageFile; property var chargeFillAnimRef: chargeFillAnim; property var chargePopAnimRef: chargePopAnim; property var clipboardProcRef: clipboardProc; property var clockHoldTimerRef: clockHoldTimer
+  property var batteryUsageFileRef: batteryUsageFile; property var chargeFillAnimRef: chargeFillAnim; property var chargePopAnimRef: chargePopAnim; property var clipboardHistoryFileRef: clipboardHistoryFile; property var clipboardProcRef: clipboardProc; property var clockHoldTimerRef: clockHoldTimer
   property var keyCatcherRef: keyCatcher; property var launcherFileDebounceRef: launcherFileDebounce; property var launcherKeybindingsProcRef: launcherKeybindingsProc; property var launcherMenuCatalogProcRef: launcherMenuCatalogProc
   property var launcherMenuGuardProcRef: launcherMenuGuardProc; property var launcherMenuLanguageProcRef: launcherMenuLanguageProc; property var launcherMenuProviderProcRef: launcherMenuProviderProc
   property var launcherSearchComponentRef: launcherSearchComponent; property var leaveTimerRef: leaveTimer; property var lyricNudgeTimerRef: lyricNudgeTimer; property var lyricsGetProcRef: lyricsGetProc
@@ -36,11 +37,12 @@ Item { id: root; property var shell: null; property var manifest: null; property
   property var statusProcRef: statusProc; property var statusRecheckRef: statusRecheck; property var sudoRecheckRef: sudoRecheck; property var takeTimerRef: takeTimer; property var terminalFocusPrimeTimerRef: terminalFocusPrimeTimer
   property var terminalProcRef: terminalProc; property var tipTimerRef: tipTimer; property var toastKillRef: toastKill; property var trayOpenerComponentRef: trayOpenerComponent; property var weatherProcRef: weatherProc
   property var wifiConnectProcRef: wifiConnectProc; property var wifiVerifyProcRef: wifiVerifyProc
-  readonly property var coreEnv: ({Qt,Quickshell,Settings,IslandMenus,LauncherModel,Lyrics,SystemModel,BatteryModel,Commons,Bluetooth,Networking,UPower,Mpris,OmarchyMenuModel,WifiSecurityType,UPowerDeviceState,ListView})
-  readonly property string pluginId: manifest&&manifest.id?manifest.id:"io.github.kushalmeghani1644.island"; readonly property string fetchScript: Qt.resolvedUrl("fetch.sh").toString().replace("file://","")
+  readonly property var coreEnv: ({Qt,Quickshell,Settings,IslandMenus,LauncherModel,Lyrics,SystemModel,BatteryModel,ClipboardModel,Commons,Bluetooth,Networking,UPower,Mpris,OmarchyMenuModel,WifiSecurityType,UPowerDeviceState,ListView})
+  readonly property string pluginId: manifest&&manifest.id?manifest.id:"io.github.kushalmeghani1644.island"; property string omarchyPath: Quickshell.env("OMARCHY_PATH")||"/usr/share/omarchy"; readonly property string fetchScript: Qt.resolvedUrl("fetch.sh").toString().replace("file://","")
   readonly property string searchScript: Qt.resolvedUrl("search.sh").toString().replace("file://",""); readonly property string barWidgetScript: Qt.resolvedUrl("bar-widgets.sh").toString().replace("file://","")
   readonly property string homeDir: Quickshell.env("HOME")||""; readonly property int lyricsMaxBytes: 524288; readonly property int weatherMaxBytes: 65536; readonly property string stateDir: { var home=Quickshell.env("XDG_STATE_HOME");if(!home)home=Quickshell.env("HOME")+"/.local/state";return home }
   readonly property string settingsCachePath: stateDir+"/omarchy/oma-island-settings.json"; property var savedSettings: ({}); property bool savedSettingsReady: false; property var configEntry: null; property bool configReady: false
+  readonly property string clipboardHistoryPath: root.stateDir+"/omarchy/clipboard-history.json"; readonly property string clipboardImageDir: root.stateDir+"/omarchy/clipboard-images"; readonly property int clipboardHistoryLimit: 500
   property int restoreAttempts: 0; onShellChanged: { if(shell)root.reconcileSettings() }
   FileView { id: configFile; path: (Quickshell.env("XDG_CONFIG_HOME")||Quickshell.env("HOME")+"/.config")+"/omarchy/shell.json"; watchChanges: true; onFileChanged: reload(); onLoaded: { try{var cfg=JSON.parse(text());var list=cfg&&Array.isArray(cfg.plugins)?cfg.plugins:[];var entry=null;for(var i=0;i<list.length;i++)if(list[i]&&list[i].id===root.pluginId){entry=list[i];
     break}root.configEntry=entry;root.configReady=true;root.reconcileSettings();var ids={};var zones=[];root.weatherUnit="";var layout=cfg&&cfg.bar&&cfg.bar.layout?cfg.bar.layout:null;
@@ -50,6 +52,8 @@ Item { id: root; property var shell: null; property var manifest: null; property
     zones.push({label:String(city.name||city.zone.split("/").pop()),tz:city.zone})}}}root.barWidgetIds=ids;root.barClockZones=zones;root.refreshBarWidgets()}catch(e){} } }
   FileView { id: settingsCache; path: root.settingsCachePath; watchChanges: true; atomicWrites: true; printErrors: false; onFileChanged: reload(); onLoaded: { var parsed=null;if(text().trim()){try{parsed=JSON.parse(text())}catch(e){parsed=null}}root.savedSettings=Settings.isRecord(parsed)?parsed:{};root.savedSettingsReady=true;root.reconcileSettings() }
     onLoadFailed: function(error){root.savedSettings={};root.savedSettingsReady=true;root.reconcileSettings()}; onSaveFailed: function(error){console.warn("OmaIsland: cannot save its settings cache:",FileViewError.toString(error))} }
+  FileView { id: clipboardHistoryFile; path: root.clipboardHistoryPath; watchChanges: true; atomicWrites: true; printErrors: false; onFileChanged: reload(); onLoaded: root.acceptClipboardHistory(text(),false); onLoadFailed: root.acceptClipboardHistory("[]",true)
+    onSaveFailed: function(error){console.warn("OmaIsland: cannot save clipboard history:",FileViewError.toString(error))} }
   Timer { id: restoreRetry; interval: 500; repeat: false; onTriggered: root.reconcileSettings() }
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   readonly property color fg: Theme.fg; readonly property color dim: Theme.dim; readonly property color accent: Theme.accent; readonly property color urgent: Theme.urgent; readonly property color orange: Theme.orange
@@ -81,7 +85,9 @@ Item { id: root; property var shell: null; property var manifest: null; property
   Component.onDestruction: { if(terminalProc.running)terminalProc.running=false;if(clipboardProc.running)clipboardProc.running=false }
   property string takeover: ""; property string tIcon: ""; property string tAppName: ""; property string tTitle: ""; property string tBody: ""; property var notificationActions: []; property real tValue: 0; property bool tHasAction: false
   property bool keepToast: false; property bool hovered: false; property bool peek: false; property bool forcedOpen: false; property bool settingsMenuOpen: false; property string settingsFocus: "battery"
-  property string pendingSettingsFocus: "battery"; property bool menuSwitching: false; readonly property var menuSections: ["battery","wifi","bluetooth","weather","clocks","agents"]; property bool pendingLyricsPage: false
+  property string pendingSettingsFocus: "battery"; property bool menuSwitching: false; readonly property var menuSections: ["battery","wifi","bluetooth","weather","clocks","agents","clipboard"]; property bool pendingLyricsPage: false
+  property var clipboardHistory: []; property bool clipboardHistoryLoaded: false; property var clipboardTombstones: ({}); property string clipboardQuery: ""; property int clipboardSelected: 0
+  property bool clipboardClearConfirmOpen: false; property int clipboardClearConfirmSelected: 1; property double clipboardLayerOpenedAt: 0
   property bool settingsContextOpen: false; property string settingsContextKind: ""; property var settingsContextRow: null; property real settingsContextX: 0; property real settingsContextY: 0; property bool wifiPromptOpen: false
   property string wifiPromptSsid: ""; property string wifiPromptPassword: ""; property string wifiPromptIdentity: ""; property bool wifiPromptEnterprise: false; property bool wifiPromptBusy: false; property string wifiPromptError: ""
   property int page: 0; property bool terminalOpen: false; property var terminalRowsHtml: []; property var terminalRowsBackground: []; property var terminalMenu: null; property var terminalMenuLast: null; property bool terminalDimmed: false
@@ -161,6 +167,11 @@ Item { id: root; property var shell: null; property var manifest: null; property
   time,sub:clockZones[i].tz,offset:IslandMenus.offsetLabel(clockOffsets[i],localOffset),day:IslandMenus.isDayTime(time)})}return out }
   readonly property string clocksMenuStatus: clockZones.length>0?strings.tn("clocks.count",clockZones.length).arg(clockZones.length):strings.t("clocks.empty"); readonly property bool agentsAlert: IslandMenus.anyLimitNear(agentRows)
   readonly property string agentsMenuStatus: agentRows.length>0?strings.tn("agents.count",agentRows.length).arg(agentRows.length)+" · "+IslandMenus.formatTokens(IslandMenus.totalToday(agentRows))+" "+strings.t("agents.today"):agentsLoading?strings.t("agents.reading"):strings.t("agents.empty")
+  readonly property var clipboardRows: ClipboardModel.displayRows(root.clipboardHistory,root.clipboardQuery,root.clipboardHistoryLimit,function(key,fallback){return strings.t(key,fallback)},function(key,count,fallback){return strings.tn(key,count,fallback?(count===1?fallback.one:fallback.other):key)},function(value){return Commons.I18n.formatNumber(value)})
+  readonly property var clipboardActiveRow: root.clipboardSelected>=0&&root.clipboardSelected<root.clipboardRows.length?root.clipboardRows[root.clipboardSelected]:null
+  readonly property string clipboardMenuStatus: { if(!root.clipboardHistoryLoaded)return strings.t("clipboard.loading");if(root.clipboardHistory.length===0)return strings.t("clipboard.none");var count=root.clipboardRows.length;if(root.clipboardQuery.trim()!=="")return strings.tn("clipboard.matches",count).arg(Commons.I18n.formatNumber(count));return strings.tn("clipboard.entries",root.clipboardHistory.length).arg(Commons.I18n.formatNumber(root.clipboardHistory.length)) }
+  readonly property string clipboardEmptyText: { if(!root.clipboardHistoryLoaded)return strings.t("clipboard.loading");if(root.clipboardHistory.length===0)return strings.t("clipboard.empty");return strings.t("clipboard.noMatches").arg(root.clipboardQuery) }
+  onClipboardRowsChanged: { if(root.clipboardSelected>=root.clipboardRows.length)root.clipboardSelected=Math.max(0,root.clipboardRows.length-1);else if(root.clipboardSelected<0)root.clipboardSelected=0 }
   readonly property var statusItems: [{kind:"dnd",label:"Silence notifications",glyph:"󰂛",on:stDnd,urgent:false},{kind:"night",label:"Night light",glyph:"󰔎",on:stNight,urgent:false},{kind:"awake",label:"Stay awake",glyph:"󰅶",on:stAwake,urgent:false},{kind:"sudo",label:"Passwordless sudo",glyph:"󰟵",on:stSudo,urgent:true},{kind:"rec",label:"Screen recording",glyph:"󰻂",on:stRec,urgent:true},{kind:"rem",label:"Reminders",glyph:"󰢌",on:stRem>0,urgent:false}]
   readonly property var privacyItems: [{glyph:"󰍬",on:micOn,tint:orange},{glyph:"󰄀",on:camOn,tint:green}]
   readonly property int activeCount: statusItems.filter(function(i){return i.on}).length+privacyItems.filter(function(i){return i.on}).length; Timer { id: statusRecheck; interval: 1500; onTriggered: root.refreshStatus() }
@@ -232,6 +243,9 @@ Item { id: root; property var shell: null; property var manifest: null; property
     lyricLines:root.hasSyncedLines?root.lyrics.lines.length:0,pillW:Math.round(pill.width),pillY:Math.round(pill.y),wifi:root.wifiLabel,bt:root.btLabel,bright:Math.round(Math.max(0,root.brightVal)*100),
     tucked:root.tucked,home:root.desktopEmpty,peek:root.peek,panel:root.panelOpen,hovered:root.hovered,forced:root.forcedOpen,settingsMenu:root.settingsMenuOpen,settingsFocus:root.settingsFocus,
     menuSwitching:root.menuSwitching,pendingSettingsFocus:root.pendingSettingsFocus,pendingLyricsPage:root.pendingLyricsPage,switchTimerRunning:settingsMenuSwitchTimer.running,settingsContext:root.settingsContextOpen,
+    clipboardLoaded:root.clipboardHistoryLoaded,clipboardCount:root.clipboardHistory.length,clipboardRows:root.clipboardRows.length,clipboardQuery:root.clipboardQuery,clipboardSelected:root.clipboardSelected,
+    clipboardConfirm:root.clipboardClearConfirmOpen,clipboardTombstones:Object.keys(root.clipboardTombstones).length,clipboardActive:root.clipboardActiveRow?root.clipboardActiveRow.previewText:"",
+    clipboardActiveType:root.clipboardActiveRow?root.clipboardActiveRow.entryType:"",clipboardInputFocus:root.clipboardInput?root.clipboardInput.activeFocus:false,
     settingsKind:root.settingsContextKind,wifiPrompt:root.wifiPromptOpen,wifiPromptSsid:root.wifiPromptSsid,wifiPromptBusy:root.wifiPromptBusy,wifiPromptError:root.wifiPromptError,launcher:root.launcherOpen,
     launcherQuery:root.launcherQuery,launcherIndex:root.launcherIndex,launcherResults:root.launcherResults.length,launcherSearching:root.launcherSearching,launcherFiles:root.launcherFileResults.length,
     trayMenu:root.trayMenuOpen,trayTitle:root.trayMenuTitle,trayDepth:root.trayMenuDepth,tray:root.trayItems.map(function(t){return String(t.id||"")}),zone:[Math.round(hitZone.x),Math.round(hitZone.y),
@@ -270,6 +284,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
     onExited: { root.mergeLauncherMenuProviderRows(launcherMenuProviderProc.collected,launcherMenuProviderProc.menuId,launcherMenuProviderProc.provider);if(root.launcherMenuProviderQueue.length>0){
     var queue=root.launcherMenuProviderQueue.slice();var nextId=queue.shift();root.launcherMenuProviderQueue=queue;Qt.callLater(function(){root.loadLauncherMenuProvider(nextId)})} } }
   Connections { target: root.shell?root.shell.appLibrary:null; function onAppsChanged() { if(root.launcherMenuProvidersLoaded.apps)root.loadLauncherMenuProvider("apps") } }
+  Connections { target: Hyprland; function onRawEvent(event) { root.handleHyprlandEvent(event.name,event.data) } }
   property var barWidgetIds: ({})
   readonly property var panelCatalog: [{id:"omarchy.network",glyph:"󰤨",label:"Wi-Fi"},{id:"omarchy.bluetooth",glyph:"󰂯",label:"Bluetooth"},{id:"omarchy.audio",glyph:"󰕾",label:"Volume"},{id:"omarchy.agents",glyph:"󱚣",label:"AI usage"},{id:"omarchy.power",glyph:"󰁹",label:"Power"},{id:"omarchy.monitor",glyph:"󰃠",label:"Display"}]
   readonly property var panelControls: panelCatalog.filter(function(c){return hasBarEntry(c.id)})
@@ -287,8 +302,8 @@ Item { id: root; property var shell: null; property var manifest: null; property
   id:"toggle",label:row.connected?strings.t("bluetooth.disconnect"):row.known?strings.t("bluetooth.connect"):strings.t("bluetooth.pair")});if(row.known)out.push({id:"forget",label:strings.t("bluetooth.forget"),
   danger:true});if(row.known)out.push({id:"trust",label:row.trusted?strings.t("bluetooth.untrust"):strings.t("bluetooth.trust")});if(hasBarEntry("omarchy.bluetooth"))out.push({id:"panel",
   label:strings.t("bluetooth.settings")})}return out }
-  onSettingsMenuOpenChanged: { syncWifiScanner();if(!settingsMenuOpen){closeSettingsContext();if(wifiPromptOpen)closeWifiPrompt()}if(settingsMenuOpen){if(settingsFocus==="weather")refreshWeather(true);else if(settingsFocus==="agents")refreshAgents();
-  Qt.callLater(function(){if(keyCatcher)keyCatcher.forceActiveFocus()})} }
+  onSettingsMenuOpenChanged: { syncWifiScanner();if(!settingsMenuOpen){closeSettingsContext();if(wifiPromptOpen)closeWifiPrompt();root.resetClipboardMenu()}if(settingsMenuOpen){if(settingsFocus==="weather")refreshWeather(true);else if(settingsFocus==="agents")refreshAgents();else if(settingsFocus==="clipboard")root.openClipboardMenu();
+  Qt.callLater(function(){if(root.settingsMenuOpen&&root.settingsFocus==="clipboard"&&root.clipboardInput)root.clipboardInput.forceActiveFocus();else if(keyCatcher)keyCatcher.forceActiveFocus()})} }
   readonly property var trayItems: { var values=SystemTray.items?SystemTray.items.values:[];var out=[];for(var i=0;i<values.length;i++){var item=values[i];if(!item||item.status===Status.Passive)continue;out.push(item)}
   return out }
   readonly property bool trayRowVisible: trayItems.length>0; readonly property var trayVisibleItems: trayItems.length>12?trayItems.slice(0,11):trayItems
@@ -316,9 +331,9 @@ Item { id: root; property var shell: null; property var manifest: null; property
     running: root.btScanning&&!root.btAdapter.discovering; onTriggered: { root.btOwesStop=true;root.btAdapter.discovering=true } }
   Timer { interval: 1e3; repeat: true; running: !root.btScanning&&root.btOwesStop&&root.btAdapter!==null&&root.btAdapter.discovering; onTriggered: root.btAdapter.discovering=false }
   Connections { target: root.btAdapter; function onDiscoveringChanged() { if(root.btAdapter&&!root.btAdapter.discovering)root.btOwesStop=false } }
-  readonly property string settingsTitle: settingsFocus==="wifi"?strings.t("wifi.title"):settingsFocus==="bluetooth"?strings.t("bluetooth.title"):settingsFocus==="weather"?strings.t("weather.title"):settingsFocus==="clocks"?strings.t("clocks.title"):settingsFocus==="agents"?strings.t("agents.title"):strings.t("battery.title")
-  readonly property string settingsGlyph: settingsFocus==="wifi"?root.connectedWifi?"󰤨":Networking.wifiEnabled?"󰤭":"󰤮":settingsFocus==="bluetooth"?root.btAdapter&&root.btAdapter.enabled?root.btConnectedName!==""?"󰂱":"󰂯":"󰂲":settingsFocus==="weather"?root.weatherReport?root.weatherReport.glyph:"󰖐":settingsFocus==="clocks"?"󰥔":settingsFocus==="agents"?"󱚣":root.batteryGlyph
-  readonly property string settingsStatus: settingsFocus==="wifi"?root.wifiLabel:settingsFocus==="bluetooth"?root.btLabel:settingsFocus==="weather"?root.weatherMenuStatus:settingsFocus==="clocks"?root.clocksMenuStatus:settingsFocus==="agents"?root.agentsMenuStatus:root.batteryStateLabel+(root.batteryInfo.rate?" · "+root.batteryReading("rate"):"")
+  readonly property string settingsTitle: settingsFocus==="clipboard"?strings.t("clipboard.title"):settingsFocus==="wifi"?strings.t("wifi.title"):settingsFocus==="bluetooth"?strings.t("bluetooth.title"):settingsFocus==="weather"?strings.t("weather.title"):settingsFocus==="clocks"?strings.t("clocks.title"):settingsFocus==="agents"?strings.t("agents.title"):strings.t("battery.title")
+  readonly property string settingsGlyph: settingsFocus==="clipboard"?"󰅌":settingsFocus==="wifi"?root.connectedWifi?"󰤨":Networking.wifiEnabled?"󰤭":"󰤮":settingsFocus==="bluetooth"?root.btAdapter&&root.btAdapter.enabled?root.btConnectedName!==""?"󰂱":"󰂯":"󰂲":settingsFocus==="weather"?root.weatherReport?root.weatherReport.glyph:"󰖐":settingsFocus==="clocks"?"󰥔":settingsFocus==="agents"?"󱚣":root.batteryGlyph
+  readonly property string settingsStatus: settingsFocus==="clipboard"?root.clipboardMenuStatus:settingsFocus==="wifi"?root.wifiLabel:settingsFocus==="bluetooth"?root.btLabel:settingsFocus==="weather"?root.weatherMenuStatus:settingsFocus==="clocks"?root.clocksMenuStatus:settingsFocus==="agents"?root.agentsMenuStatus:root.batteryStateLabel+(root.batteryInfo.rate?" · "+root.batteryReading("rate"):"")
   readonly property var batteryDevice: UPower.displayDevice; readonly property bool batteryPresent: !!(batteryDevice&&batteryDevice.isPresent)
   readonly property real batteryFraction: batteryPresent?Math.max(0,Math.min(1,Number(batteryDevice.percentage)||0)):0; readonly property color batteryLevelColor: batteryFraction>.7?green:batteryFraction>=.3?yellow:red
   readonly property string batteryGlyph: { if(!batteryPresent)return"󰂑";if(!UPower.onBattery&&batteryDevice.state!==UPowerDeviceState.FullyCharged){var chargingIcons=["󰢜","󰂆","󰂇","󰂈","󰢝","󰂉","󰢞","󰂊","󰂋","󰂅"];return chargingIcons[Math.max(0,
@@ -476,6 +491,24 @@ Item { id: root; property var shell: null; property var manifest: null; property
   function openPanel(id) { return IslandCore.openPanel(root,coreEnv,id) }
   function toggleSettingsMenu(section) { return IslandCore.toggleSettingsMenu(root,coreEnv,section) }
   function closeSettingsMenu() { return IslandCore.closeSettingsMenu(root,coreEnv) }
+  function openClipboardMenu() { return IslandCore.openClipboardMenu(root,coreEnv) }
+  function resetClipboardMenu() { return IslandCore.resetClipboardMenu(root,coreEnv) }
+  function acceptClipboardHistory(raw, failed) { return IslandCore.acceptClipboardHistory(root,coreEnv,raw,failed) }
+  function reloadClipboardHistory() { return IslandCore.reloadClipboardHistory(root,coreEnv) }
+  function saveClipboardHistory(entries) { return IslandCore.saveClipboardHistory(root,coreEnv,entries) }
+  function setClipboardQuery(value) { return IslandCore.setClipboardQuery(root,coreEnv,value) }
+  function selectClipboard(index) { return IslandCore.selectClipboard(root,coreEnv,index) }
+  function moveClipboard(delta) { return IslandCore.moveClipboard(root,coreEnv,delta) }
+  function pasteClipboardRow(index) { return IslandCore.pasteClipboardRow(root,coreEnv,index) }
+  function copyClipboardRow(index) { return IslandCore.copyClipboardRow(root,coreEnv,index) }
+  function openClipboardRow(index) { return IslandCore.openClipboardRow(root,coreEnv,index) }
+  function deleteClipboardRow(index) { return IslandCore.deleteClipboardRow(root,coreEnv,index) }
+  function requestClipboardClear() { return IslandCore.requestClipboardClear(root,coreEnv) }
+  function cancelClipboardClear() { return IslandCore.cancelClipboardClear(root,coreEnv) }
+  function confirmClipboardClear() { return IslandCore.confirmClipboardClear(root,coreEnv) }
+  function handleClipboardKey(event) { return IslandCore.handleClipboardKey(root,coreEnv,event) }
+  function clipboardFileUrl(path) { return IslandCore.clipboardFileUrl(root,coreEnv,path) }
+  function handleHyprlandEvent(name, data) { return IslandCore.handleHyprlandEvent(root,coreEnv,name,data) }
   function openLyricsPage() { return IslandCore.openLyricsPage(root,coreEnv) }
   function openWifiPrompt(row) { return IslandCore.openWifiPrompt(root,coreEnv,row) }
   function closeWifiPrompt() { return IslandCore.closeWifiPrompt(root,coreEnv) }
@@ -521,7 +554,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
     margins.top: 0; implicitWidth: 720; implicitHeight: 520; color: "transparent"; exclusionMode: ExclusionMode.Ignore; WlrLayershell.layer: WlrLayer.Top; WlrLayershell.namespace: "maestro-island"
     WlrLayershell.keyboardFocus: root.settingsMenuOpen||root.trayMenuOpen||root.wifiPromptOpen||root.launcherOpen||root.terminalOpen?WlrKeyboardFocus.Exclusive:WlrKeyboardFocus.None; mask: Region {
       item: hitZone }
-    Item { id: keyCatcher; anchors.fill: parent; focus: (root.settingsMenuOpen||root.trayMenuOpen)&&!root.wifiPromptOpen; Keys.onEscapePressed: { if(root.terminalOpen)root.terminalSend({type:"escape"});else if(root.wifiPromptOpen)root.closeWifiPrompt();else if(root.trayMenuOpen){if(root.trayMenuDepth>0)root.leaveTraySubmenu();
+    Item { id: keyCatcher; anchors.fill: parent; focus: (root.settingsMenuOpen||root.trayMenuOpen)&&!root.wifiPromptOpen&&!(root.settingsMenuOpen&&root.settingsFocus==="clipboard"); Keys.onEscapePressed: { if(root.terminalOpen)root.terminalSend({type:"escape"});else if(root.wifiPromptOpen)root.closeWifiPrompt();else if(root.trayMenuOpen){if(root.trayMenuDepth>0)root.leaveTraySubmenu();
       else root.closeTrayMenu()}else if(root.settingsContextOpen)root.closeSettingsContext();else root.closeSettingsMenu() } }
     Item { id: hitZone; readonly property bool wide: root.hovered||root.settingsMenuOpen||root.trayMenuOpen||root.forcedOpen||root.launcherOpen||root.terminalOpen
       readonly property real spanW: root.terminalOpen?root.terminalWidth:root.launcherOpen?root.launcherWidth:root.maxCardW
@@ -610,7 +643,8 @@ Item { id: root; property var shell: null; property var manifest: null; property
         Lazy { anchors.fill: parent; active: root.card0; source: Qt.resolvedUrl("IslandPageNow.qml"); props: ({island:root}) }
         Lazy { anchors.fill: parent; active: root.card1; source: Qt.resolvedUrl("IslandPageControls.qml"); props: ({island:root}) }
         Lazy { anchors.fill: parent; active: root.card2; source: Qt.resolvedUrl("IslandPageSystem.qml"); props: ({island:root}) }
-        Lazy { anchors.fill: parent; active: root.settingsMenuOpen; source: Qt.resolvedUrl("IslandSettings.qml"); props: ({island:root}) }
+        Lazy { anchors.fill: parent; active: root.settingsMenuOpen&&root.settingsFocus!=="clipboard"; source: Qt.resolvedUrl("IslandSettings.qml"); props: ({island:root}) }
+        Lazy { anchors.fill: parent; active: root.settingsMenuOpen&&root.settingsFocus==="clipboard"; source: Qt.resolvedUrl("IslandClipboard.qml"); props: ({island:root}) }
         Lazy { anchors.fill: parent; active: root.trayMenuOpen; source: Qt.resolvedUrl("IslandTray.qml"); props: ({island:root}) }
         Lazy { anchors.fill: parent; active: root.card3; source: Qt.resolvedUrl("IslandLyrics.qml"); props: ({island:root}) }
         Row { anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 7 }

@@ -124,5 +124,38 @@
   "terminal.cancel": "Cancel command · Ctrl+C",
   "terminal.kill": "Kill terminal + processes",
   "terminal.choose": "choose what to do",
-  "terminal.backgroundRunning": "running in background"
+  "terminal.backgroundRunning": "running in background",
+  "clipboard.title": "Clipboard",
+  "clipboard.loading": "Reading history…",
+  "clipboard.none": "No entries",
+  "clipboard.entries": {
+    "one": "%1 entry",
+    "other": "%1 entries"
+  },
+  "clipboard.matches": {
+    "one": "%1 match",
+    "other": "%1 matches"
+  },
+  "clipboard.empty": "No clipboard entries yet. Copy something to get started.",
+  "clipboard.noMatches": "No matches for “%1”",
+  "clipboard.search": "Search clipboard…",
+  "clipboard.clearHistory": "Clear clipboard history",
+  "clipboard.deleteHistory": "Clear all clipboard history?",
+  "clipboard.confirmClear": "Clear all",
+  "clipboard.cancel": "Cancel",
+  "clipboard.paste": "Paste",
+  "clipboard.copy": "Copy",
+  "clipboard.open": "Open",
+  "clipboard.delete": "Delete",
+  "clipboard.image": "Image",
+  "clipboard.screenshotFrom": "Screenshot from %1",
+  "clipboard.imageFrom": "Image from %1",
+  "clipboard.files": {
+    "one": "%1 file",
+    "other": "%1 files"
+  },
+  "clipboard.kindText": "Text",
+  "clipboard.kindImage": "Image",
+  "clipboard.kindFile": "File",
+  "clipboard.kindFiles": "Files"
 }

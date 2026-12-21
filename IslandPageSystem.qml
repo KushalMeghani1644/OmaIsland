@@ -5,8 +5,8 @@ Item { id: islandPart; property var island: null; property var root: island; pro
     x: 0; y: 16; width: parent.width; spacing: 14; leftPadding: (parent.width-(6*40+5*14))/2; opacity: root.card2?1:0; visible: opacity>0; Behavior on opacity { NumberAnimation {
         duration: Style.duration(160) } }
     Repeater {
-      model: [{g:"󰹑",n:"Screenshot",c:["omarchy","capture","screenshot"]},{g:"󰈊",n:"Color picker",c:["hyprpicker","-a"]},{g:"󰅌",n:"Clipboard history",c:["omarchy","menu","clipboard"]},{g:"󰞅",n:"Emoji picker",c:["omarchy","menu","emoji"]},{g:"󰊄",n:"Copy text from screen",c:["omarchy","capture","text"]},{g:"󰌾",n:"Lock screen",c:["omarchy","system","lock"]}]
-      delegate: RoundChip { required property var modelData; box: 40; glyphSize: 18; glyph: modelData.g; tip: modelData.n; onHit: root.launch(modelData.c) } } }
+      model: [{g:"󰹑",n:"Screenshot",c:["omarchy","capture","screenshot"]},{g:"󰈊",n:"Color picker",c:["hyprpicker","-a"]},{g:"󰅌",n:"Clipboard history",c:["omarchy","menu","clipboard"],menu:"clipboard"},{g:"󰞅",n:"Emoji picker",c:["omarchy","menu","emoji"]},{g:"󰊄",n:"Copy text from screen",c:["omarchy","capture","text"]},{g:"󰌾",n:"Lock screen",c:["omarchy","system","lock"]}]
+      delegate: RoundChip { required property var modelData; box: 40; glyphSize: 18; glyph: modelData.g; tip: modelData.n; onHit: modelData.menu?root.toggleSettingsMenu(modelData.menu):root.launch(modelData.c) } } }
   Row { x: 18; y: 72; width: parent.width-36; height: 52; spacing: 14; opacity: root.card2?1:0; visible: opacity>0; Behavior on opacity { NumberAnimation {
         duration: Style.duration(160) } }
     Item { width: (parent.width-28)/3; height: parent.height; T { text: "CPU"; font.pixelSize: 10 }
