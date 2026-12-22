@@ -70,6 +70,11 @@ a fresh screenshot, media and a hovering cursor.
   Results are keyboard-navigable (arrows, Tab, Enter, Escape) and launch apps,
   open paths in the default app, or open addresses and searches in the default
   browser.
+- Destructive actions ask first in a shared confirmation card: shutdown,
+  reboot, BIOS/firmware reboot, logout, suspend, hibernate, factory reset and
+  snapshot restore from the launcher; deleting a single clipboard entry and
+  clearing clipboard history; and the terminal header Kill button. Escape or
+  Cancel returns to the surface behind the prompt.
 - Two-finger horizontal swipes and horizontal wheel scroll turn pages.
 - The pill no longer tucks away while you are using it: panels opened from
   the controls card hold it down, the hover zone extends past the bottom
@@ -166,6 +171,9 @@ while hidden. `exit`, shell exit, kill and `terminalKill` clear the icon.
   exit, `kill`, `Esc → Fully close (kill)`, and `terminalKill` are explicitly
   distinct from `Esc → Keep running in background`.
 - **`terminalClear`**: clear rendered output.
+- **Kill button:** the trash icon in the terminal header asks for confirmation
+  before sending `kill`; Escape or Cancel returns to the terminal. The
+  `terminalKill` IPC command stays immediate for scripted shortcuts.
 - `Esc` opens confirmation; `Esc` inside confirmation cancels.
 
 ### Clipboard writes
@@ -251,8 +259,10 @@ menu is open, and keeps the stock plugin enabled so new copies keep arriving.
   with Omarchy's `omarchy-clipboard-paste-text` or
   `omarchy-clipboard-paste-file` helper; Shift+Enter copies only, Alt+Enter
   opens with `omarchy-clipboard-open`, and double-click pastes. The footer also
-  has Copy, Open, Delete and Delete-history buttons. Delete removes one entry;
-  Shift+Delete or the clear button asks for confirmation in the card first.
+  has Copy, Open, Delete and Delete-history buttons. Delete removes one entry
+  after confirmation; Shift+Delete or the clear button asks before clearing all
+  history. Escape or Cancel dismisses the prompt and returns to the clipboard
+  menu.
 - **Stays deleted.** Removed entries are tombstoned for the session so the stock
   plugin's in-memory copy cannot resurrect them on its next write; copying a
   tombstoned entry again revives it at the head. Pruned image files are removed
@@ -436,6 +446,12 @@ result count and whether the file search is still running. Apps are listed
 alphabetically when the field is empty. Clicking a row opens it; hovering a row
 selects it.
 
+Destructive Omarchy menu actions and commands — system shutdown, reboot,
+firmware setup, logout, suspend, hibernate, factory reset and snapshot restore
+— open a confirmation card before running and leave the launcher open behind
+it. `Esc` or Cancel returns to the launcher; Enter (`←`/`→`/`Tab` switch the
+selected button) confirms.
+
 ## Install
 
 OmaIsland needs Omarchy Quattro (the Quickshell shell). It installs as a
@@ -553,7 +569,7 @@ typed). Omarchy command suggestions come from the local
 
 ```sh
 omarchy plugin validate .
-/usr/lib/qt6/bin/qmllint -I /usr/share/omarchy/shell Main.qml IslandClipboard.qml IslandCore.js ClipboardModel.js BatteryModel.js IslandMenus.js LauncherModel.js
+/usr/lib/qt6/bin/qmllint -I /usr/share/omarchy/shell Main.qml IslandClipboard.qml IslandConfirm.qml IslandCore.js ClipboardModel.js BatteryModel.js IslandMenus.js LauncherModel.js ConfirmModel.js
 node --test tests/
 ```
 

@@ -17,6 +17,7 @@ import "ui"
 import "BatteryModel.js" as BatteryModel
 import "ClipboardModel.js" as ClipboardModel
 import "ClipboardShortcut.js" as ClipboardShortcut
+import "ConfirmModel.js" as ConfirmModel
 import "LauncherModel.js" as LauncherModel
 import "IslandMenus.js" as IslandMenus
 import "Lyrics.js" as Lyrics
@@ -38,7 +39,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
   property var statusProcRef: statusProc; property var statusRecheckRef: statusRecheck; property var sudoRecheckRef: sudoRecheck; property var takeTimerRef: takeTimer; property var terminalFocusPrimeTimerRef: terminalFocusPrimeTimer
   property var terminalProcRef: terminalProc; property var tipTimerRef: tipTimer; property var toastKillRef: toastKill; property var trayOpenerComponentRef: trayOpenerComponent; property var weatherProcRef: weatherProc
   property var wifiConnectProcRef: wifiConnectProc; property var wifiVerifyProcRef: wifiVerifyProc
-  readonly property var coreEnv: ({Qt,Quickshell,Settings,IslandMenus,LauncherModel,Lyrics,SystemModel,BatteryModel,ClipboardModel,ClipboardShortcut,Commons,Bluetooth,Networking,UPower,Mpris,OmarchyMenuModel,WifiSecurityType,UPowerDeviceState,ListView})
+  readonly property var coreEnv: ({Qt,Quickshell,Settings,IslandMenus,LauncherModel,Lyrics,SystemModel,BatteryModel,ClipboardModel,ClipboardShortcut,ConfirmModel,Commons,Bluetooth,Networking,UPower,Mpris,OmarchyMenuModel,WifiSecurityType,UPowerDeviceState,ListView})
   readonly property string pluginId: manifest&&manifest.id?manifest.id:"io.github.kushalmeghani1644.island"; property string omarchyPath: Quickshell.env("OMARCHY_PATH")||"/usr/share/omarchy"; readonly property string fetchScript: Qt.resolvedUrl("fetch.sh").toString().replace("file://","")
   readonly property string searchScript: Qt.resolvedUrl("search.sh").toString().replace("file://",""); readonly property string barWidgetScript: Qt.resolvedUrl("bar-widgets.sh").toString().replace("file://","")
   readonly property string homeDir: Quickshell.env("HOME")||""; readonly property int lyricsMaxBytes: 524288; readonly property int weatherMaxBytes: 65536; readonly property string stateDir: { var home=Quickshell.env("XDG_STATE_HOME");if(!home)home=Quickshell.env("HOME")+"/.local/state";return home }
@@ -90,7 +91,8 @@ Item { id: root; property var shell: null; property var manifest: null; property
   property bool keepToast: false; property bool hovered: false; property bool peek: false; property bool forcedOpen: false; property bool settingsMenuOpen: false; property string settingsFocus: "battery"
   property string pendingSettingsFocus: "battery"; property bool menuSwitching: false; readonly property var menuSections: ["battery","wifi","bluetooth","weather","clocks","agents","clipboard"]; property bool pendingLyricsPage: false
   property var clipboardHistory: []; property bool clipboardHistoryLoaded: false; property var clipboardTombstones: ({}); property string clipboardQuery: ""; property int clipboardSelected: 0
-  property bool clipboardClearConfirmOpen: false; property int clipboardClearConfirmSelected: 1; property double clipboardLayerOpenedAt: 0; property bool clipboardBindPending: false
+  property bool confirmOpen: false; property int confirmSelected: 1; property string confirmKind: ""; property string confirmTitle: ""; property string confirmBody: ""; property string confirmLabel: ""; property string confirmCancelLabel: ""; property string confirmIcon: ""; property bool confirmDanger: true; property var confirmPayload: ({})
+  property var confirmFocus: null; readonly property bool clipboardConfirmOpen: root.confirmOpen; readonly property bool clipboardClearConfirmOpen: root.confirmOpen&&root.confirmKind==="clipboardClear"; readonly property int clipboardClearConfirmSelected: root.confirmSelected; property double clipboardLayerOpenedAt: 0; property bool clipboardBindPending: false
   property bool settingsContextOpen: false; property string settingsContextKind: ""; property var settingsContextRow: null; property real settingsContextX: 0; property real settingsContextY: 0; property bool wifiPromptOpen: false
   property string wifiPromptSsid: ""; property string wifiPromptPassword: ""; property string wifiPromptIdentity: ""; property bool wifiPromptEnterprise: false; property bool wifiPromptBusy: false; property string wifiPromptError: ""
   property int page: 0; property bool terminalOpen: false; property var terminalRowsHtml: []; property var terminalRowsBackground: []; property var terminalMenu: null; property var terminalMenuLast: null; property bool terminalDimmed: false
@@ -112,12 +114,12 @@ Item { id: root; property var shell: null; property var manifest: null; property
     id: terminalFontMetrics; font.family: Style.font.family; font.pixelSize: root.terminalFontSize }
   readonly property real terminalCellW: terminalFontMetrics.averageCharacterWidth>0?terminalFontMetrics.averageCharacterWidth:7.2; readonly property real terminalCellH: terminalFontMetrics.height>0?terminalFontMetrics.height:15
   readonly property string terminalRunner: decodeURIComponent(Qt.resolvedUrl("quick-terminal/run.sh").toString().replace("file://",""))
-  readonly property bool expanded: !menuSwitching&&(hovered||peek||forcedOpen||settingsMenuOpen||trayMenuOpen||wifiPromptOpen||launcherOpen||terminalOpen); Timer { id: forcedTimer; interval: 3e4; onTriggered: root.forcedOpen=false }
+  readonly property bool expanded: !menuSwitching&&(hovered||peek||forcedOpen||settingsMenuOpen||trayMenuOpen||wifiPromptOpen||launcherOpen||terminalOpen||confirmOpen); Timer { id: forcedTimer; interval: 3e4; onTriggered: root.forcedOpen=false }
   Timer { id: settingsMenuSwitchTimer; interval: 350; onTriggered: { root.settingsFocus=root.pendingSettingsFocus;root.menuSwitching=false;if(root.pendingLyricsPage){root.pendingLyricsPage=false;root.page=root.lyricsPage;root.forcedOpen=true}else{root.settingsMenuOpen=true} } }
   onForcedOpenChanged: { if(forcedOpen){forcedTimer.restart();leaveTimer.stop()} }
   Timer { id: takeTimer; onTriggered: root.endTakeover() }
   Timer { id: peekTimer; interval: 3e3; onTriggered: root.peek=false }
-  Timer { id: leaveTimer; interval: root.settingsMenuOpen||root.trayMenuOpen?700:root.expanded?500:250; onTriggered: { if(root.wifiPromptOpen&&root.wifiPromptBusy)return;root.hovered=false;root.forcedOpen=false;if(root.settingsMenuOpen)root.closeSettingsMenu();if(root.trayMenuOpen)root.closeTrayMenu() } }
+  Timer { id: leaveTimer; interval: root.settingsMenuOpen||root.trayMenuOpen?700:root.expanded?500:250; onTriggered: { if(root.confirmOpen)return;if(root.wifiPromptOpen&&root.wifiPromptBusy)return;root.hovered=false;root.forcedOpen=false;if(root.settingsMenuOpen)root.closeSettingsMenu();if(root.trayMenuOpen)root.closeTrayMenu() } }
   Process { id: cursorPosProc; command: ["hyprctl","-j","cursorpos"]; stdout: StdioCollector { waitForEnd: true; onStreamFinished: { if(!root.hovered)return;var px=NaN,py=NaN;try{var p=JSON.parse(text);px=Number(p.x);py=Number(p.y)}catch(e){return}if(!isFinite(px)||!isFinite(py)||!win.screen||win.width<=0)return;
       var originX=win.screen.x+(win.screen.width-win.width)/2;var originY=win.screen.y;var inside=px>=originX+hitZone.x&&px<=originX+hitZone.x+hitZone.width&&py>=originY+hitZone.y&&py<=originY+hitZone.y+hitZone.height;
       if(inside)leaveTimer.stop();else if(!leaveTimer.running)leaveTimer.start() } } }
@@ -247,7 +249,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
     tucked:root.tucked,home:root.desktopEmpty,peek:root.peek,panel:root.panelOpen,hovered:root.hovered,forced:root.forcedOpen,settingsMenu:root.settingsMenuOpen,settingsFocus:root.settingsFocus,
     menuSwitching:root.menuSwitching,pendingSettingsFocus:root.pendingSettingsFocus,pendingLyricsPage:root.pendingLyricsPage,switchTimerRunning:settingsMenuSwitchTimer.running,settingsContext:root.settingsContextOpen,
     clipboardLoaded:root.clipboardHistoryLoaded,clipboardCount:root.clipboardHistory.length,clipboardRows:root.clipboardRows.length,clipboardQuery:root.clipboardQuery,clipboardSelected:root.clipboardSelected,
-    clipboardConfirm:root.clipboardClearConfirmOpen,clipboardTombstones:Object.keys(root.clipboardTombstones).length,clipboardActive:root.clipboardActiveRow?root.clipboardActiveRow.previewText:"",
+    clipboardConfirm:root.clipboardClearConfirmOpen,clipboardConfirmOpen:root.confirmOpen,clipboardConfirmKind:root.confirmKind,clipboardConfirmSelected:root.confirmSelected,clipboardConfirmTitle:root.confirmTitle,confirmOpen:root.confirmOpen,confirmKind:root.confirmKind,confirmSelected:root.confirmSelected,confirmTitle:root.confirmTitle,clipboardTombstones:Object.keys(root.clipboardTombstones).length,clipboardActive:root.clipboardActiveRow?root.clipboardActiveRow.previewText:"",
     clipboardActiveType:root.clipboardActiveRow?root.clipboardActiveRow.entryType:"",clipboardInputFocus:root.clipboardInput?root.clipboardInput.activeFocus:false,
     settingsKind:root.settingsContextKind,wifiPrompt:root.wifiPromptOpen,wifiPromptSsid:root.wifiPromptSsid,wifiPromptBusy:root.wifiPromptBusy,wifiPromptError:root.wifiPromptError,launcher:root.launcherOpen,
     launcherQuery:root.launcherQuery,launcherIndex:root.launcherIndex,launcherResults:root.launcherResults.length,launcherSearching:root.launcherSearching,launcherFiles:root.launcherFileResults.length,
@@ -459,6 +461,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
   function closeTerminal() { return IslandCore.closeTerminal(root,coreEnv) }
   function toggleTerminal() { return IslandCore.toggleTerminal(root,coreEnv) }
   function killTerminal() { return IslandCore.killTerminal(root,coreEnv) }
+  function requestTerminalKill() { return IslandCore.requestTerminalKill(root,coreEnv) }
   function cancelTerminal() { return IslandCore.cancelTerminal(root,coreEnv) }
   function clearTerminal() { return IslandCore.clearTerminal(root,coreEnv) }
   function terminalPaste() { return IslandCore.terminalPaste(root,coreEnv) }
@@ -506,9 +509,13 @@ Item { id: root; property var shell: null; property var manifest: null; property
   function copyClipboardRow(index) { return IslandCore.copyClipboardRow(root,coreEnv,index) }
   function openClipboardRow(index) { return IslandCore.openClipboardRow(root,coreEnv,index) }
   function deleteClipboardRow(index) { return IslandCore.deleteClipboardRow(root,coreEnv,index) }
+  function requestClipboardDelete(index) { return IslandCore.deleteClipboardRow(root,coreEnv,index) }
   function requestClipboardClear() { return IslandCore.requestClipboardClear(root,coreEnv) }
   function cancelClipboardClear() { return IslandCore.cancelClipboardClear(root,coreEnv) }
   function confirmClipboardClear() { return IslandCore.confirmClipboardClear(root,coreEnv) }
+  function cancelConfirmation() { return IslandCore.cancelConfirmation(root,coreEnv) }
+  function confirmPendingAction() { return IslandCore.confirmPendingAction(root,coreEnv) }
+  function handleConfirmKey(event) { return IslandCore.handleConfirmKey(root,coreEnv,event) }
   function handleClipboardKey(event) { return IslandCore.handleClipboardKey(root,coreEnv,event) }
   function clipboardFileUrl(path) { return IslandCore.clipboardFileUrl(root,coreEnv,path) }
   function syncClipboardShortcut() { return IslandCore.syncClipboardShortcut(root,coreEnv) }
@@ -557,11 +564,11 @@ Item { id: root; property var shell: null; property var manifest: null; property
   function noteShot(name) { return IslandCore.noteShot(root,coreEnv,name) }
   PanelWindow { id: win; screen: Quickshell.screens.length>0?Quickshell.screens[0]:null; anchors { top: true }
     margins.top: 0; implicitWidth: 720; implicitHeight: 520; color: "transparent"; exclusionMode: ExclusionMode.Ignore; WlrLayershell.layer: WlrLayer.Top; WlrLayershell.namespace: "maestro-island"
-    WlrLayershell.keyboardFocus: root.settingsMenuOpen||root.trayMenuOpen||root.wifiPromptOpen||root.launcherOpen||root.terminalOpen?WlrKeyboardFocus.Exclusive:WlrKeyboardFocus.None; mask: Region {
+    WlrLayershell.keyboardFocus: root.settingsMenuOpen||root.trayMenuOpen||root.wifiPromptOpen||root.launcherOpen||root.terminalOpen||root.confirmOpen?WlrKeyboardFocus.Exclusive:WlrKeyboardFocus.None; mask: Region {
       item: hitZone }
-    Item { id: keyCatcher; anchors.fill: parent; focus: (root.settingsMenuOpen||root.trayMenuOpen)&&!root.wifiPromptOpen&&!(root.settingsMenuOpen&&root.settingsFocus==="clipboard"); Keys.onEscapePressed: { if(root.terminalOpen)root.terminalSend({type:"escape"});else if(root.wifiPromptOpen)root.closeWifiPrompt();else if(root.trayMenuOpen){if(root.trayMenuDepth>0)root.leaveTraySubmenu();
+    Item { id: keyCatcher; anchors.fill: parent; focus: (root.settingsMenuOpen||root.trayMenuOpen)&&!root.wifiPromptOpen&&!root.confirmOpen&&!(root.settingsMenuOpen&&root.settingsFocus==="clipboard"); Keys.onPressed: function(event){ if(root.confirmOpen){root.handleConfirmKey(event);return} if(event.key!==Qt.Key_Escape)return;event.accepted=true;if(root.terminalOpen)root.terminalSend({type:"escape"});else if(root.wifiPromptOpen)root.closeWifiPrompt();else if(root.trayMenuOpen){if(root.trayMenuDepth>0)root.leaveTraySubmenu();
       else root.closeTrayMenu()}else if(root.settingsContextOpen)root.closeSettingsContext();else root.closeSettingsMenu() } }
-    Item { id: hitZone; readonly property bool wide: root.hovered||root.settingsMenuOpen||root.trayMenuOpen||root.forcedOpen||root.launcherOpen||root.terminalOpen
+    Item { id: hitZone; readonly property bool wide: root.hovered||root.settingsMenuOpen||root.trayMenuOpen||root.forcedOpen||root.launcherOpen||root.terminalOpen||root.confirmOpen
       readonly property real spanW: root.terminalOpen?root.terminalWidth:root.launcherOpen?root.launcherWidth:root.maxCardW
       readonly property real spanH: root.terminalOpen?root.terminalHeight:root.launcherOpen?root.launcherHeight:root.maxCardH; x: wide?(parent.width-spanW)/2-root.hoverMargin:pill.x; y: 0; width: wide?spanW+2*root.hoverMargin:pill.width
       height: wide?root.topGap+spanH+root.hoverMargin:pill.y+pill.height; HoverHandler { id: islandHover; Component.onCompleted: parent=win.contentItem; onHoveredChanged: { if(hovered){leaveTimer.stop();root.forcedOpen=false;root.hovered=true}else{leaveTimer.restart()} } } }
@@ -668,7 +675,8 @@ Item { id: root; property var shell: null; property var manifest: null; property
           RoundChip { box: 24; glyph: root.btConnectedName!==""?"󰂱":root.btAdapter&&root.btAdapter.enabled?"󰂯":"󰂲"; ink: root.btAdapter&&root.btAdapter.enabled?root.fg:root.dim; tip: "Bluetooth settings"
             onHit: root.toggleSettingsMenu("bluetooth") } }
         Lazy { anchors.fill: parent; z: 25; active: root.terminalOpen; source: Qt.resolvedUrl("IslandTerminal.qml"); props: ({island:root}) }
-        Lazy { anchors.fill: parent; z: 25; active: root.launcherOpen; source: Qt.resolvedUrl("IslandLauncher.qml"); props: ({island:root}) } } }
+        Lazy { anchors.fill: parent; z: 25; active: root.launcherOpen; source: Qt.resolvedUrl("IslandLauncher.qml"); props: ({island:root}) }
+        Lazy { anchors.fill: parent; z: 120; active: root.confirmOpen; source: Qt.resolvedUrl("IslandConfirm.qml"); props: ({island:root}) } } }
     Rectangle { id: tip; opacity: root.tipText!==""&&root.expanded&&root.takeover===""?1:0; visible: opacity>.01; Behavior on opacity { NumberAnimation {
           duration: Style.duration(100); easing.type: Easing.OutCubic } }
       width: tipLabel.implicitWidth+20; height: tipLabel.implicitHeight+10; radius: height/2; color: root.bodyColor; border.width: 1; border.color: root.chip; x: Math.max(4,Math.min(win.width-width-4,root.tipCx-width/2))
