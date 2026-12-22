@@ -258,13 +258,17 @@ menu is open, and keeps the stock plugin enabled so new copies keep arriving.
   tombstoned entry again revives it at the head. Pruned image files are removed
   under the stock image lock only when their inode still matches.
 
-`SUPER + CTRL + V` is routed to the pill without editing the stock binding:
-OmaIsland watches Hyprland's layer events, and when the stock
-`omarchy-clipboard` layer opens it hides that overlay with
-`omarchy-shell -q shell hide omarchy.clipboard` and opens the pill's clipboard
-menu instead (with a short duplicate-open guard). For a flash-free route that
-never opens the stock layer at all, add this rebind to
-`~/.config/hypr/bindings.lua` and reload Hyprland:
+`SUPER + CTRL + V` is routed straight to the pill without editing the user's
+Hyprland config: when OmaIsland starts (and whenever Hyprland reloads its
+config) it checks the live bindings and, if the chord still points at the stock
+`omarchy.clipboard` panel, redirects it to the pill's `menu clipboard` IPC with
+a runtime `hyprctl eval`. The stock overlay never opens, so there is no flash.
+Custom or explicit bindings to the chord are left alone. The layer-event
+fallback still hides a stock `omarchy-clipboard` layer if one ever opens and
+opens the pill menu instead.
+
+An explicit rebind in `~/.config/hypr/bindings.lua` also works and is respected
+by OmaIsland:
 
 ```lua
 o.rebind("SUPER + CTRL + V", "Clipboard history", "omarchy-shell io.github.kushalmeghani1644.island menu clipboard")

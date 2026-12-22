@@ -16,6 +16,7 @@ import qs.Ui as Ui
 import "ui"
 import "BatteryModel.js" as BatteryModel
 import "ClipboardModel.js" as ClipboardModel
+import "ClipboardShortcut.js" as ClipboardShortcut
 import "LauncherModel.js" as LauncherModel
 import "IslandMenus.js" as IslandMenus
 import "Lyrics.js" as Lyrics
@@ -28,7 +29,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
   readonly property bool card1: takeover===""&&expanded&&!cardsHidden&&page===1; readonly property bool card2: takeover===""&&expanded&&!cardsHidden&&page===2; readonly property bool card3: takeover===""&&expanded&&!cardsHidden&&page===3
   property var launcherInput: null; property var launcherList: null; property var trayMenuList: null; property var terminalFocus: null; property var wifiPasswordInput: null; property var wifiIdentityInput: null; property var clipboardInput: null; property var clipboardList: null
   property var activePowerProfileProcRef: activePowerProfileProc; property var agentsProcRef: agentsProc; property var barWidgetsProcRef: barWidgetsProc; property var batteryStatusProcRef: batteryStatusProc
-  property var batteryUsageFileRef: batteryUsageFile; property var chargeFillAnimRef: chargeFillAnim; property var chargePopAnimRef: chargePopAnim; property var clipboardHistoryFileRef: clipboardHistoryFile; property var clipboardProcRef: clipboardProc; property var clockHoldTimerRef: clockHoldTimer
+  property var batteryUsageFileRef: batteryUsageFile; property var chargeFillAnimRef: chargeFillAnim; property var chargePopAnimRef: chargePopAnim; property var clipboardHistoryFileRef: clipboardHistoryFile; property var clipboardBindProcRef: clipboardBindProc; property var clipboardProcRef: clipboardProc; property var clockHoldTimerRef: clockHoldTimer
   property var keyCatcherRef: keyCatcher; property var launcherFileDebounceRef: launcherFileDebounce; property var launcherKeybindingsProcRef: launcherKeybindingsProc; property var launcherMenuCatalogProcRef: launcherMenuCatalogProc
   property var launcherMenuGuardProcRef: launcherMenuGuardProc; property var launcherMenuLanguageProcRef: launcherMenuLanguageProc; property var launcherMenuProviderProcRef: launcherMenuProviderProc
   property var launcherSearchComponentRef: launcherSearchComponent; property var leaveTimerRef: leaveTimer; property var lyricNudgeTimerRef: lyricNudgeTimer; property var lyricsGetProcRef: lyricsGetProc
@@ -37,7 +38,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
   property var statusProcRef: statusProc; property var statusRecheckRef: statusRecheck; property var sudoRecheckRef: sudoRecheck; property var takeTimerRef: takeTimer; property var terminalFocusPrimeTimerRef: terminalFocusPrimeTimer
   property var terminalProcRef: terminalProc; property var tipTimerRef: tipTimer; property var toastKillRef: toastKill; property var trayOpenerComponentRef: trayOpenerComponent; property var weatherProcRef: weatherProc
   property var wifiConnectProcRef: wifiConnectProc; property var wifiVerifyProcRef: wifiVerifyProc
-  readonly property var coreEnv: ({Qt,Quickshell,Settings,IslandMenus,LauncherModel,Lyrics,SystemModel,BatteryModel,ClipboardModel,Commons,Bluetooth,Networking,UPower,Mpris,OmarchyMenuModel,WifiSecurityType,UPowerDeviceState,ListView})
+  readonly property var coreEnv: ({Qt,Quickshell,Settings,IslandMenus,LauncherModel,Lyrics,SystemModel,BatteryModel,ClipboardModel,ClipboardShortcut,Commons,Bluetooth,Networking,UPower,Mpris,OmarchyMenuModel,WifiSecurityType,UPowerDeviceState,ListView})
   readonly property string pluginId: manifest&&manifest.id?manifest.id:"io.github.kushalmeghani1644.island"; property string omarchyPath: Quickshell.env("OMARCHY_PATH")||"/usr/share/omarchy"; readonly property string fetchScript: Qt.resolvedUrl("fetch.sh").toString().replace("file://","")
   readonly property string searchScript: Qt.resolvedUrl("search.sh").toString().replace("file://",""); readonly property string barWidgetScript: Qt.resolvedUrl("bar-widgets.sh").toString().replace("file://","")
   readonly property string homeDir: Quickshell.env("HOME")||""; readonly property int lyricsMaxBytes: 524288; readonly property int weatherMaxBytes: 65536; readonly property string stateDir: { var home=Quickshell.env("XDG_STATE_HOME");if(!home)home=Quickshell.env("HOME")+"/.local/state";return home }
@@ -82,12 +83,14 @@ Item { id: root; property var shell: null; property var manifest: null; property
     );Qt.callLater(function(){root.terminalResize()});Qt.callLater(function(){root.terminalFlush()}) }
     onExited: function(code,status){root.terminalProcReady=false;root.terminalRunning=false;root.terminalBackgroundCount=0;root.terminalBackgroundAlive=false;root.terminalBackgroundRunning=false;root.terminalBackgroundCommands=[];root.terminalCursor=null;root.terminalStatus=root.terminalOpen?"renderer stopped":"hidden";if(root.terminalOpen&&code!==0)root.terminalError="Terminal renderer exited; reopen to retry."} }
   Process { id: clipboardProc; command: ["wl-paste","-n"]; stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.terminalSend({type:"paste",text}) } }
-  Component.onDestruction: { if(terminalProc.running)terminalProc.running=false;if(clipboardProc.running)clipboardProc.running=false }
+  Process { id: clipboardBindProc; command: ["hyprctl","-j","binds"]; stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.applyClipboardShortcutBinding(text) }
+    onExited: { if(root.clipboardBindPending){root.clipboardBindPending=false;root.syncClipboardShortcut()} } }
+  Component.onDestruction: { if(terminalProc.running)terminalProc.running=false;if(clipboardProc.running)clipboardProc.running=false;if(clipboardBindProc.running)clipboardBindProc.running=false }
   property string takeover: ""; property string tIcon: ""; property string tAppName: ""; property string tTitle: ""; property string tBody: ""; property var notificationActions: []; property real tValue: 0; property bool tHasAction: false
   property bool keepToast: false; property bool hovered: false; property bool peek: false; property bool forcedOpen: false; property bool settingsMenuOpen: false; property string settingsFocus: "battery"
   property string pendingSettingsFocus: "battery"; property bool menuSwitching: false; readonly property var menuSections: ["battery","wifi","bluetooth","weather","clocks","agents","clipboard"]; property bool pendingLyricsPage: false
   property var clipboardHistory: []; property bool clipboardHistoryLoaded: false; property var clipboardTombstones: ({}); property string clipboardQuery: ""; property int clipboardSelected: 0
-  property bool clipboardClearConfirmOpen: false; property int clipboardClearConfirmSelected: 1; property double clipboardLayerOpenedAt: 0
+  property bool clipboardClearConfirmOpen: false; property int clipboardClearConfirmSelected: 1; property double clipboardLayerOpenedAt: 0; property bool clipboardBindPending: false
   property bool settingsContextOpen: false; property string settingsContextKind: ""; property var settingsContextRow: null; property real settingsContextX: 0; property real settingsContextY: 0; property bool wifiPromptOpen: false
   property string wifiPromptSsid: ""; property string wifiPromptPassword: ""; property string wifiPromptIdentity: ""; property bool wifiPromptEnterprise: false; property bool wifiPromptBusy: false; property string wifiPromptError: ""
   property int page: 0; property bool terminalOpen: false; property var terminalRowsHtml: []; property var terminalRowsBackground: []; property var terminalMenu: null; property var terminalMenuLast: null; property bool terminalDimmed: false
@@ -192,7 +195,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
   Timer { interval: 3e5; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.refreshAgents() }
   Timer { interval: 6e4; running: root.settingsMenuOpen&&root.settingsFocus==="agents"; repeat: true; onTriggered: root.refreshAgents() }
   Timer { id: sudoRecheck; interval: 4e3; onTriggered: { if(!sudoProc.running)sudoProc.running=true } }
-  Component.onCompleted: { App.root=root;sudoProc.running=true;refreshAgents();if(!shotProc.running)shotProc.running=true;if(!launcherCommandsProc.running)launcherCommandsProc.running=true }
+  Component.onCompleted: { App.root=root;sudoProc.running=true;refreshAgents();root.syncClipboardShortcut();if(!shotProc.running)shotProc.running=true;if(!launcherCommandsProc.running)launcherCommandsProc.running=true }
   onHoveredChanged: { if(hovered){refreshStatus();if(!sudoProc.running)sudoProc.running=true}else page=0;syncWifiScanner() }
   onSettingsFocusChanged: { closeSettingsContext();syncWifiScanner() }
   Process { id: wifiConnectProc; property string pendingPassword: ""; property string errText: ""; stdinEnabled: true; stdout: StdioCollector { waitForEnd: true }
@@ -508,6 +511,8 @@ Item { id: root; property var shell: null; property var manifest: null; property
   function confirmClipboardClear() { return IslandCore.confirmClipboardClear(root,coreEnv) }
   function handleClipboardKey(event) { return IslandCore.handleClipboardKey(root,coreEnv,event) }
   function clipboardFileUrl(path) { return IslandCore.clipboardFileUrl(root,coreEnv,path) }
+  function syncClipboardShortcut() { return IslandCore.syncClipboardShortcut(root,coreEnv) }
+  function applyClipboardShortcutBinding(raw) { return IslandCore.applyClipboardShortcutBinding(root,coreEnv,raw) }
   function handleHyprlandEvent(name, data) { return IslandCore.handleHyprlandEvent(root,coreEnv,name,data) }
   function openLyricsPage() { return IslandCore.openLyricsPage(root,coreEnv) }
   function openWifiPrompt(row) { return IslandCore.openWifiPrompt(root,coreEnv,row) }
