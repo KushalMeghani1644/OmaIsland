@@ -12,12 +12,6 @@ Item { id: islandPart; property var island: null; property var root: island; pro
     opacity: actionBtn.active?1:.35
     T { id: actionLabel; anchors.centerIn: parent; text: actionBtn.label; color: actionBtn.primary?"#000000":actionBtn.danger?root.urgent:root.fg; font.pixelSize: 10; font.bold: actionBtn.primary }
     MouseArea { id: actionMouse; anchors.fill: parent; hoverEnabled: true; enabled: actionBtn.active; cursorShape: Qt.PointingHandCursor; onClicked: actionBtn.hit() } }
-  component ClipConfirm: Rectangle { id: confirmBtn; property string label: ""; property bool selected: false; property bool danger: false; signal hit
-    width: Math.max(78,confirmLabel.implicitWidth+24); height: 28; radius: 7
-    color: confirmBtn.selected?(confirmBtn.danger?Qt.rgba(root.urgent.r,root.urgent.g,root.urgent.b,.22):root.chip):confirmMouse.containsMouse?Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.06):"transparent"
-    border.width: 1; border.color: confirmBtn.danger?(confirmBtn.selected?root.urgent:Qt.rgba(root.urgent.r,root.urgent.g,root.urgent.b,.5)):(confirmBtn.selected?Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.7):Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.16))
-    T { id: confirmLabel; anchors.centerIn: parent; text: confirmBtn.label; color: confirmBtn.danger?root.urgent:root.fg; font.pixelSize: 11; font.bold: confirmBtn.selected }
-    MouseArea { id: confirmMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: { root.clipboardClearConfirmSelected=confirmBtn.danger?1:0 } onClicked: confirmBtn.hit() } }
   Item { anchors.fill: parent; opacity: root.settingsMenuOpen&&root.settingsFocus==="clipboard"?1:0; visible: opacity>0; Behavior on opacity { NumberAnimation { duration: Style.duration(160) } }
     Item { x: 18; y: 12; width: parent.width-36; height: 32
       G { id: clipboardGlyph; anchors { left: parent.left; verticalCenter: parent.verticalCenter } text: root.settingsGlyph; font.pixelSize: 22 }
@@ -31,7 +25,7 @@ Item { id: islandPart; property var island: null; property var root: island; pro
       border.width: 1; border.color: clipboardInput.activeFocus?Qt.rgba(root.accent.r,root.accent.g,root.accent.b,.45):"transparent"
       G { id: searchGlyph; anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter } text: "󰍉"; color: root.dim; font.pixelSize: 14 }
       TextInput { id: clipboardInput; anchors { left: searchGlyph.right; leftMargin: 6; right: searchClear.left; rightMargin: 4; verticalCenter: parent.verticalCenter } height: 24
-        verticalAlignment: TextInput.AlignVCenter; color: root.fg; selectionColor: root.accent; selectedTextColor: "#000000"; font.family: Style.font.family; font.pixelSize: 11; selectByMouse: true; clip: true
+        verticalAlignment: TextInput.AlignVCenter; color: root.fg; selectionColor: root.accent; selectedTextColor: "#000000"; font.family: Style.font.family; font.pixelSize: 11; selectByMouse: true; clip: true; readOnly: root.confirmOpen
         focus: root.settingsMenuOpen&&root.settingsFocus==="clipboard"
         onTextChanged: { if(root.clipboardQuery!==text)root.setClipboardQuery(text) }
         Keys.onPressed: function(event){ root.handleClipboardKey(event) } }
@@ -71,14 +65,5 @@ Item { id: islandPart; property var island: null; property var root: island; pro
         ClipAction { label: strings.t("clipboard.paste"); primary: true; active: islandPart.activeRow!==null; onHit: root.pasteClipboardRow() }
         ClipAction { label: strings.t("clipboard.copy"); active: islandPart.activeRow!==null; onHit: root.copyClipboardRow() }
         ClipAction { label: strings.t("clipboard.open"); active: islandPart.activeRow!==null; onHit: root.openClipboardRow() }
-        ClipAction { label: strings.t("clipboard.delete"); danger: true; active: islandPart.activeRow!==null; onHit: root.deleteClipboardRow() } } }
-    Item { id: clearConfirmLayer; anchors.fill: parent; z: 40; visible: root.clipboardClearConfirmOpen; opacity: visible?1:0; Behavior on opacity { NumberAnimation { duration: Style.duration(140) } }
-      Rectangle { anchors.fill: parent; radius: Math.min(height/2,28); color: Qt.rgba(0,0,0,.66); MouseArea { anchors.fill: parent; onClicked: root.cancelClipboardClear() } }
-      Rectangle { id: confirmCard; anchors.centerIn: parent; width: Math.min(parent.width-56,300); height: 104; radius: 14; color: Qt.rgba(0,0,0,.94)
-        border.width: 1; border.color: Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.18)
-        MouseArea { anchors.fill: parent }
-        T { id: confirmMessage; anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 16; rightMargin: 16; topMargin: 18 } text: strings.t("clipboard.deleteHistory")
-          color: root.fg; font.pixelSize: 12; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
-        Row { anchors { right: parent.right; bottom: parent.bottom; rightMargin: 16; bottomMargin: 14 } spacing: 8
-          ClipConfirm { label: strings.t("clipboard.cancel"); selected: root.clipboardClearConfirmSelected===0; danger: false; onHit: root.cancelClipboardClear() }
-          ClipConfirm { label: strings.t("clipboard.confirmClear"); selected: root.clipboardClearConfirmSelected===1; danger: true; onHit: root.confirmClipboardClear() } } } } } }
+        ClipAction { label: strings.t("clipboard.delete"); danger: true; active: islandPart.activeRow!==null; onHit: root.deleteClipboardRow() } } } }
+  }

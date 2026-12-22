@@ -20,7 +20,7 @@ Item { id: islandPart; property var island: null; property var root: island; pro
           spacing: 4; IconBtn { box: 26; glyph: "󰆏"; ink: root.dim; tip: strings.t("terminal.copy"); onHit: root.terminalCopy() }
           IconBtn { box: 26; glyph: "󰅖"; ink: root.dim; tip: strings.t("terminal.clear"); onHit: root.clearTerminal() }
           IconBtn { visible: root.terminalRunning; box: 26; glyph: "󰜺"; ink: root.orange; tip: strings.t("terminal.cancel"); onHit: root.cancelTerminal() }
-          IconBtn { box: 26; glyph: "󰆴"; ink: root.dim; tip: strings.t("terminal.kill"); onHit: root.killTerminal() }
+          IconBtn { box: 26; glyph: "󰆴"; ink: root.dim; tip: strings.t("terminal.kill"); onHit: root.requestTerminalKill() }
           Rectangle { width: 36; height: 20; radius: 10; color: terminalEscMouse.containsMouse?root.chip:Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.06); T { anchors.centerIn: parent; text: "esc"; font.pixelSize: 9; color: root.dim }
             MouseArea { id: terminalEscMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.closeTerminal() } } } }
       Rectangle { id: terminalBody; x: root.terminalMargin; y: root.terminalHeaderHeight; width: root.terminalBodyWidth; height: root.terminalBodyHeight; radius: 0; color: "#000000"; border.width: 0; clip: true; Item {
