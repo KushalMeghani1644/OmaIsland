@@ -37,6 +37,11 @@ a fresh screenshot, media and a hovering cursor.
   on-demand scanning. Wi-Fi and Bluetooth rows scroll, and right-clicking a row
   (or its trailing dots) opens connect/disconnect, forget, trust and settings
   actions. These menus are not part of the page carousel.
+- Clipboard history has its own hidden menu inside the pill, with search over
+  every entry, previews for text, images and file lists, and paste, copy, open,
+  delete and clear actions. Omarchy's stock `SUPER + CTRL + V` shortcut opens
+  this pill menu instead of the stock overlay; `menu clipboard` is also
+  available over IPC. See [Clipboard history](#clipboard-history).
 - Notification takeovers resolve a safe themed app icon, show up to two
   sender actions, open the default action from the notification text, and
   dismiss only that notification instead of clearing the whole queue.
@@ -202,11 +207,13 @@ before choosing another chord.
 ## Hidden menus
 
 Hover the Island. Battery, Wi-Fi and Bluetooth shortcuts sit in the top-right
-corner; Weather, World clock and AI usage sit in the first-card footer. Each
-icon opens its own section, with one entry point per menu. Battery shows details
-and power profiles; Wi-Fi lists nearby networks; Bluetooth lists devices;
-Weather shows current conditions and forecast; World clock lists local and
-configured zones; AI usage lists provider records. The controls card keeps only
+corner; Clipboard, Weather, World clock and AI usage sit in the first-card
+footer. Each icon opens its own section, with one entry point per menu (the
+second card's Clipboard history chip also opens the pill menu). Battery shows
+details and power profiles; Wi-Fi lists nearby networks; Bluetooth lists
+devices; Clipboard searches, previews and manages every copied entry; Weather
+shows current conditions and forecast; World clock lists local and configured
+zones; AI usage lists provider records. The controls card keeps only
 the output, microphone and display sliders, so those controls are not repeated
 there. Long lists scroll with the wheel. Right-click a Wi-Fi or Bluetooth row,
 or click its trailing dots, for more: connect or disconnect, forget a saved
@@ -220,6 +227,56 @@ pointer off the card to fold it, or press Escape, the close button, or the same
 shortcut. The stock power, network and Bluetooth bar widgets are not needed for
 these controls. Notification history remains owned by Omarchy's notification
 service.
+
+## Clipboard history
+
+The clipboard chip in the first card's footer (or the Clipboard history chip on
+the second card) opens Omarchy's clipboard history inside the Island's card,
+with the same 350ms fold-to-compact hand-off as the other hidden menus. It reads
+the history the stock `omarchy.clipboard` plugin records in
+`~/.local/state/omarchy/clipboard-history.json` and its images in
+`~/.local/state/omarchy/clipboard-images/`, watches the history file while the
+menu is open, and keeps the stock plugin enabled so new copies keep arriving.
+
+- **Search every entry.** Typing filters all stored history, not just visible
+  rows. Text entries match their content and decoded file paths; image entries
+  match their timestamp, MIME type and path, plus `image`, `screenshot`,
+  `picture` and `photo`. Escape clears the search, then closes the menu.
+- **Preview all entry types.** Text shows in a scrollable preview pane; `file://`
+  lists show file names, with the first image previewed when it is one; image
+  entries show a thumbnail in the list and an aspect-fit preview with their
+  capture timestamp. Up/Down, PageUp/PageDown and Home/End move the selection;
+  Tab is reserved by the menu.
+- **Act on the selection.** Enter or Paste inserts it into the focused window
+  with Omarchy's `omarchy-clipboard-paste-text` or
+  `omarchy-clipboard-paste-file` helper; Shift+Enter copies only, Alt+Enter
+  opens with `omarchy-clipboard-open`, and double-click pastes. The footer also
+  has Copy, Open, Delete and Delete-history buttons. Delete removes one entry;
+  Shift+Delete or the clear button asks for confirmation in the card first.
+- **Stays deleted.** Removed entries are tombstoned for the session so the stock
+  plugin's in-memory copy cannot resurrect them on its next write; copying a
+  tombstoned entry again revives it at the head. Pruned image files are removed
+  under the stock image lock only when their inode still matches.
+
+`SUPER + CTRL + V` is routed straight to the pill without editing the user's
+Hyprland config: when OmaIsland starts (and whenever Hyprland reloads its
+config) it checks the live bindings and, if the chord still points at the stock
+`omarchy.clipboard` panel, redirects it to the pill's `menu clipboard` IPC with
+a runtime `hyprctl eval`. The stock overlay never opens, so there is no flash.
+Custom or explicit bindings to the chord are left alone. The layer-event
+fallback still hides a stock `omarchy-clipboard` layer if one ever opens and
+opens the pill menu instead.
+
+An explicit rebind in `~/.config/hypr/bindings.lua` also works and is respected
+by OmaIsland:
+
+```lua
+o.rebind("SUPER + CTRL + V", "Clipboard history", "omarchy-shell io.github.kushalmeghani1644.island menu clipboard")
+```
+
+The IPC route is `menu clipboard`, so scripts and other binds can open the same
+menu. The menu never times out while the pointer is on it; move the pointer off
+the card to fold it, or press Escape, the close button or the same shortcut.
 
 ## Weather, world clock and AI usage
 
@@ -298,6 +355,7 @@ o.rebind("SUPER + SPACE", "Island launcher", "omarchy-shell io.github.kushalmegh
 o.rebind("SUPER + CTRL + P", "Battery", "omarchy-shell io.github.kushalmeghani1644.island menu battery")
 o.rebind("SUPER + CTRL + N", "Wi-Fi", "omarchy-shell io.github.kushalmeghani1644.island menu wifi")
 o.rebind("SUPER + CTRL + B", "Bluetooth", "omarchy-shell io.github.kushalmeghani1644.island menu bluetooth")
+o.rebind("SUPER + CTRL + V", "Clipboard history", "omarchy-shell io.github.kushalmeghani1644.island menu clipboard")
 o.bind("SUPER + CTRL + ALT + L", "Live lyrics", "omarchy-shell io.github.kushalmeghani1644.island lyrics")
 ```
 
@@ -460,8 +518,10 @@ The plugin reads its own entry in `~/.config/omarchy/shell.json` and follows edi
 OmaIsland relies on the tools that ship with Omarchy: `omarchy` /
 `omarchy-shell`, `wpctl` (PipeWire), `pactl`, `fuser`, `powerprofilesctl`, `jq`, and
 the `omarchy-network-wifi`, `omarchy-bluetooth`, `omarchy-brightness-display`,
-`omarchy-capture-screenrecording`, `omarchy-reminder` and `omarchy-toggle`
-helpers. It uses Quickshell's Qt 6 QML modules for media, networking, Bluetooth,
+`omarchy-capture-screenrecording`, `omarchy-reminder`, `omarchy-toggle` and
+`omarchy-clipboard-paste-text`, `omarchy-clipboard-paste-file`,
+`omarchy-clipboard-open` helpers. Clipboard image pruning uses `flock`, `stat`
+and `rm` from coreutils/util-linux. It uses Quickshell's Qt 6 QML modules for media, networking, Bluetooth,
 UPower, PipeWire and the system tray. The launcher uses `fd` for fast file
 name search when it is installed (it ships with Omarchy) and falls back to
 POSIX `find`; `xdg-open` and `gtk-launch` come with the desktop. No extra
@@ -480,7 +540,10 @@ temperature stays out of the pill otherwise. AI usage reads local records from
 `${XDG_STATE_HOME:-~/.local/state}/omarchy/agents/usage/` and never contacts a
 provider itself. The status script runs local commands only (`pactl`, `fuser`,
 `omarchy ...`) to read mic, camera, recording, reminder and toggle state. Battery history is read from Omarchy's local
-`~/.local/state/omarchy/battery/usage.json` file. Launcher file search runs
+`~/.local/state/omarchy/battery/usage.json` file. Clipboard history is read
+only from Omarchy's local `~/.local/state/omarchy/clipboard-history.json` and
+`~/.local/state/omarchy/clipboard-images/`; clipboard actions run local
+Omarchy helpers and never contact the network. Launcher file search runs
 locally and reads only path names; a web search or typed address opens in your
 default browser, so the query or address goes to DuckDuckGo (or the site you
 typed). Omarchy command suggestions come from the local
@@ -490,7 +553,7 @@ typed). Omarchy command suggestions come from the local
 
 ```sh
 omarchy plugin validate .
-/usr/lib/qt6/bin/qmllint -I /usr/share/omarchy/shell Main.qml BatteryModel.js IslandMenus.js LauncherModel.js
+/usr/lib/qt6/bin/qmllint -I /usr/share/omarchy/shell Main.qml IslandClipboard.qml IslandCore.js ClipboardModel.js BatteryModel.js IslandMenus.js LauncherModel.js
 node --test tests/
 ```
 
