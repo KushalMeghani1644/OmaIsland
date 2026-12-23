@@ -303,7 +303,7 @@ click any of the second card's CPU, RAM, TEMP or NET tiles, or use the
 `menu system` IPC route:
 
 ```lua
-o.bind("SUPER + SHIFT + M", "System monitor", "omarchy-shell io.github.kushalmeghani1644.island menu system")
+o.bind("SUPER + SHIFT + ALT + S", "System monitor", "omarchy-shell io.github.kushalmeghani1644.island menu system")
 ```
 
 The menu opens with the same 350ms fold-to-compact hand-off as the other hidden
