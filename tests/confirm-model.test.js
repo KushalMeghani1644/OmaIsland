@@ -65,7 +65,8 @@ test("confirmation copy exists for every dialog kind", () => {
   const strings = JSON.parse(readFileSync(join(__dirname, "..", "i18n", "en.json"), "utf8"))
   const kinds = [
     "shutdown", "reboot", "firmware", "logout", "suspend",
-    "hibernate", "factoryReset", "snapshot", "terminalKill", "generic"
+    "hibernate", "factoryReset", "snapshot", "terminalKill",
+    "processTerminate", "processForceKill", "generic"
   ]
   for (const kind of kinds) {
     for (const field of ["title", "body", "action"]) {
