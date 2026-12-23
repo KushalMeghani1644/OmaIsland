@@ -42,6 +42,12 @@ a fresh screenshot, media and a hovering cursor.
   delete and clear actions. Omarchy's stock `SUPER + CTRL + V` shortcut opens
   this pill menu instead of the stock overlay; `menu clipboard` is also
   available over IPC. See [Clipboard history](#clipboard-history).
+- A System monitor menu shows live CPU, RAM, temperature, load, open apps and
+  every process, with search, sorting, an Apps-only filter, pause/resume
+  refresh and confirmed Terminate / Force kill actions. The second card has a
+  System monitor chip and a live TEMP tile; its CPU, RAM, TEMP and NET tiles
+  open the menu with the existing fold animation. See
+  [System monitor](#system-monitor).
 - Notification takeovers resolve a safe themed app icon, show up to two
   sender actions, open the default action from the notification text, and
   dismiss only that notification instead of clearing the whole queue.
@@ -217,9 +223,10 @@ before choosing another chord.
 Hover the Island. Battery, Wi-Fi and Bluetooth shortcuts sit in the top-right
 corner; Clipboard, Weather, World clock and AI usage sit in the first-card
 footer. Each icon opens its own section, with one entry point per menu (the
-second card's Clipboard history chip also opens the pill menu). Battery shows
-details and power profiles; Wi-Fi lists nearby networks; Bluetooth lists
-devices; Clipboard searches, previews and manages every copied entry; Weather
+second card's Clipboard history and System monitor chips also open their pill
+menus). Battery shows details and power profiles; Wi-Fi lists nearby networks;
+Bluetooth lists devices; Clipboard searches, previews and manages every copied
+entry; System monitor shows live metrics, open apps and processes; Weather
 shows current conditions and forecast; World clock lists local and configured
 zones; AI usage lists provider records. The controls card keeps only
 the output, microphone and display sliders, so those controls are not repeated
@@ -288,6 +295,58 @@ The IPC route is `menu clipboard`, so scripts and other binds can open the same
 menu. The menu never times out while the pointer is on it; move the pointer off
 the card to fold it, or press Escape, the close button or the same shortcut.
 
+## System monitor
+
+The System monitor menu inside the pill is a local, read-only process viewer
+with live metrics. Open it from the System monitor chip on the second card,
+click any of the second card's CPU, RAM, TEMP or NET tiles, or use the
+`menu system` IPC route:
+
+```lua
+o.bind("SUPER + SHIFT + ALT + S", "System monitor", "omarchy-shell io.github.kushalmeghani1644.island menu system")
+```
+
+The menu opens with the same 350ms fold-to-compact hand-off as the other hidden
+menus. Its header shows the process/app count, loading state, pause state or
+search match count.
+
+- **Live metrics.** Four tiles show CPU usage (with core count), RAM used/total
+  and percentage, the best available temperature sensor (preferring CPU
+  package/Tctl, then GPU, NVMe and thermal zones) and load average with uptime.
+  A read-only `system.sh` probe reads `/proc/stat`, `/proc/meminfo`,
+  `/proc/loadavg`, `/proc/uptime`, `/proc/net/dev`, `/sys/class/hwmon` and
+  `/sys/class/thermal`. `--quick` refreshes the card's metrics while the second
+  card is visible; `--full` adds the process table and local Hyprland clients
+  while the menu is open, about every 1.5 seconds.
+- **Processes and open apps.** Rows show the process name, app class / PID /
+  Protected marker, CPU percentage and resident memory. Hyprland clients are
+  matched through the process tree, so their descendants carry the app badge
+  and the **Apps** filter shows only windows that are currently open. The list
+  sorts by CPU (default), Memory or Name.
+- **Search and filter.** Typing searches command names, command lines, PIDs,
+  app classes and window titles. The **All / Apps** pill toggles the Apps-only
+  filter, and the sort pill cycles CPU → Memory → Name.
+- **Manage processes.** Selecting a row and pressing Enter or clicking
+  **Terminate** sends `SIGTERM` after a confirmation card; Shift+Enter or
+  **Force kill** sends `SIGKILL` after a stronger confirmation. Escape or
+  Cancel returns to the monitor. PID 1 and the Quickshell process that owns the
+  pill are marked Protected and cannot be killed from the menu. Only the
+  selected PID is signalled; process trees are not walked.
+
+Keyboard shortcuts inside the monitor:
+
+| Key | Action |
+|-----|--------|
+| `Up` / `Down`, `PgUp` / `PgDn`, `Home` / `End` | Move selection |
+| Type text | Search processes; `Esc` clears the search, then closes the menu |
+| `Enter` | Terminate selected process (asks first) |
+| `Shift+Enter` | Force kill selected process (asks first) |
+| `Tab` / `Shift+Tab` | Cycle sort: CPU → Memory → Name |
+| `Ctrl+F` or `Alt+A` | Toggle Apps-only / All |
+| `Ctrl+P` | Pause or resume automatic refresh |
+| `F5` or `Ctrl+R` | Refresh immediately |
+| `Esc` | Clear search, then close the menu |
+
 ## Weather, world clock and AI usage
 
 The first card's footer is the only place with weather, world-clock and
@@ -314,9 +373,9 @@ when they outgrow the card.
   its worst rate-limit meter and reset, or its prepaid balance/spend. It never
   starts a collector of its own.
 
-Moving from one of these menus (or battery/Wi‑Fi/Bluetooth) to another uses the
-same 350ms hand-off as the rest of the Island: the card folds back to the
-compact pill, then opens the new menu.
+Moving from one of these menus (or battery/Wi‑Fi/Bluetooth/system monitor) to
+another uses the same 350ms hand-off as the rest of the Island: the card folds
+back to the compact pill, then opens the new menu.
 
 The IPC routes are `menu weather`, `menu clocks` and `menu agents`, so they can
 be bound like the other menus:
@@ -537,7 +596,9 @@ the `omarchy-network-wifi`, `omarchy-bluetooth`, `omarchy-brightness-display`,
 `omarchy-capture-screenrecording`, `omarchy-reminder`, `omarchy-toggle` and
 `omarchy-clipboard-paste-text`, `omarchy-clipboard-paste-file`,
 `omarchy-clipboard-open` helpers. Clipboard image pruning uses `flock`, `stat`
-and `rm` from coreutils/util-linux. It uses Quickshell's Qt 6 QML modules for media, networking, Bluetooth,
+and `rm` from coreutils/util-linux. The system monitor probe uses `bash`, `jq`
+and `awk`, plus `hyprctl` when available to mark open app windows. It uses
+Quickshell's Qt 6 QML modules for media, networking, Bluetooth,
 UPower, PipeWire and the system tray. The launcher uses `fd` for fast file
 name search when it is installed (it ships with Omarchy) and falls back to
 POSIX `find`; `xdg-open` and `gtk-launch` come with the desktop. No extra
@@ -564,13 +625,16 @@ locally and reads only path names; a web search or typed address opens in your
 default browser, so the query or address goes to DuckDuckGo (or the site you
 typed). Omarchy command suggestions come from the local
 `omarchy commands --json` output. Nothing is sent while the launcher is closed.
+The system monitor reads only local `/proc`, `/sys/class/hwmon`,
+`/sys/class/thermal` and local `hyprctl clients` output, and never contacts the
+network.
 
 ## Validation
 
 ```sh
 omarchy plugin validate .
-/usr/lib/qt6/bin/qmllint -I /usr/share/omarchy/shell Main.qml IslandClipboard.qml IslandConfirm.qml IslandCore.js ClipboardModel.js BatteryModel.js IslandMenus.js LauncherModel.js ConfirmModel.js
-node --test tests/
+/usr/lib/qt6/bin/qmllint -I /usr/share/omarchy/shell Main.qml IslandClipboard.qml IslandConfirm.qml IslandSettings.qml IslandPageSystem.qml IslandSystem.qml IslandCore.js ClipboardModel.js BatteryModel.js IslandMenus.js LauncherModel.js ConfirmModel.js SystemModel.js
+node --test tests/*.test.js
 ```
 
 ## License
