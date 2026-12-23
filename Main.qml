@@ -30,7 +30,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
   readonly property bool card1: takeover===""&&expanded&&!cardsHidden&&page===1; readonly property bool card2: takeover===""&&expanded&&!cardsHidden&&page===2; readonly property bool card3: takeover===""&&expanded&&!cardsHidden&&page===3
   property var launcherInput: null; property var launcherList: null; property var trayMenuList: null; property var terminalFocus: null; property var wifiPasswordInput: null; property var wifiIdentityInput: null; property var clipboardInput: null; property var clipboardList: null; property var systemInput: null; property var systemList: null
   property var activePowerProfileProcRef: activePowerProfileProc; property var agentsProcRef: agentsProc; property var barWidgetsProcRef: barWidgetsProc; property var batteryStatusProcRef: batteryStatusProc
-  property var batteryUsageFileRef: batteryUsageFile; property var chargeFillAnimRef: chargeFillAnim; property var chargePopAnimRef: chargePopAnim; property var clipboardHistoryFileRef: clipboardHistoryFile; property var clipboardBindProcRef: clipboardBindProc; property var clipboardProcRef: clipboardProc; property var systemProcRef: systemProc; property var systemRefreshDebounceRef: systemRefreshDebounce; property var clockHoldTimerRef: clockHoldTimer
+  property var batteryUsageFileRef: batteryUsageFile; property var chargeFillAnimRef: chargeFillAnim; property var chargePopAnimRef: chargePopAnim; property var clipboardHistoryFileRef: clipboardHistoryFile; property var clipboardBindProcRef: clipboardBindProc; property var clipboardProcRef: clipboardProc; property var clipboardOpenProcRef: clipboardOpenProc; property var systemProcRef: systemProc; property var systemRefreshDebounceRef: systemRefreshDebounce; property var clockHoldTimerRef: clockHoldTimer
   property var keyCatcherRef: keyCatcher; property var launcherFileDebounceRef: launcherFileDebounce; property var launcherKeybindingsProcRef: launcherKeybindingsProc; property var launcherMenuCatalogProcRef: launcherMenuCatalogProc
   property var launcherMenuGuardProcRef: launcherMenuGuardProc; property var launcherMenuLanguageProcRef: launcherMenuLanguageProc; property var launcherMenuProviderProcRef: launcherMenuProviderProc
   property var launcherSearchComponentRef: launcherSearchComponent; property var leaveTimerRef: leaveTimer; property var lyricNudgeTimerRef: lyricNudgeTimer; property var lyricsGetProcRef: lyricsGetProc
@@ -86,7 +86,12 @@ Item { id: root; property var shell: null; property var manifest: null; property
   Process { id: clipboardProc; command: ["wl-paste","-n"]; stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.terminalSend({type:"paste",text}) } }
   Process { id: clipboardBindProc; command: ["hyprctl","-j","binds"]; stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.applyClipboardShortcutBinding(text) }
     onExited: { if(root.clipboardBindPending){root.clipboardBindPending=false;root.syncClipboardShortcut()} } }
-  Component.onDestruction: { if(terminalProc.running)terminalProc.running=false;if(clipboardProc.running)clipboardProc.running=false;if(clipboardBindProc.running)clipboardBindProc.running=false }
+  Process { id: clipboardOpenProc; property string payload: ""
+    stdinEnabled: false
+    onStarted: { if(stdinEnabled){write(payload);payload="";stdinEnabled=false} }
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.openClipboardFile(text) }
+    onExited: function(exitCode){if(exitCode!==0)console.warn("OmaIsland: cannot write clipboard text to open in the editor") } }
+  Component.onDestruction: { if(terminalProc.running)terminalProc.running=false;if(clipboardProc.running)clipboardProc.running=false;if(clipboardBindProc.running)clipboardBindProc.running=false;if(clipboardOpenProc.running)clipboardOpenProc.running=false }
   property string takeover: ""; property string tIcon: ""; property string tAppName: ""; property string tTitle: ""; property string tBody: ""; property var notificationActions: []; property real tValue: 0; property bool tHasAction: false
   property bool keepToast: false; property bool hovered: false; property bool peek: false; property bool forcedOpen: false; property bool settingsMenuOpen: false; property string settingsFocus: "battery"
   property string pendingSettingsFocus: "battery"; property bool menuSwitching: false; readonly property var menuSections: ["battery","wifi","bluetooth","weather","clocks","agents","clipboard","system"]; property bool pendingLyricsPage: false
@@ -539,6 +544,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
   function handleConfirmKey(event) { return IslandCore.handleConfirmKey(root,coreEnv,event) }
   function handleClipboardKey(event) { return IslandCore.handleClipboardKey(root,coreEnv,event) }
   function clipboardFileUrl(path) { return IslandCore.clipboardFileUrl(root,coreEnv,path) }
+  function openClipboardFile(path) { return IslandCore.openClipboardFile(root,coreEnv,path) }
   function syncClipboardShortcut() { return IslandCore.syncClipboardShortcut(root,coreEnv) }
   function applyClipboardShortcutBinding(raw) { return IslandCore.applyClipboardShortcutBinding(root,coreEnv,raw) }
   function handleHyprlandEvent(name, data) { return IslandCore.handleHyprlandEvent(root,coreEnv,name,data) }

@@ -265,9 +265,10 @@ menu is open, and keeps the stock plugin enabled so new copies keep arriving.
 - **Act on the selection.** Enter or Paste inserts it into the focused window
   with Omarchy's `omarchy-clipboard-paste-text` or
   `omarchy-clipboard-paste-file` helper; Shift+Enter copies only, Alt+Enter
-  opens with `omarchy-clipboard-open`, and double-click pastes. The footer also
-  has Copy, Open, Delete and Delete-history buttons. Delete removes one entry
-  after confirmation; Shift+Delete or the clear button asks before clearing all
+  opens URLs in the default browser, images in `omasnap`, and other text in the
+  default editor, and double-click pastes. The footer also has Copy, Open,
+  Delete and Delete-history buttons. Delete removes one entry after
+  confirmation; Shift+Delete or the clear button asks before clearing all
   history. Escape or Cancel dismisses the prompt and returns to the clipboard
   menu.
 - **Stays deleted.** Removed entries are tombstoned for the session so the stock
@@ -593,10 +594,11 @@ The plugin reads its own entry in `~/.config/omarchy/shell.json` and follows edi
 OmaIsland relies on the tools that ship with Omarchy: `omarchy` /
 `omarchy-shell`, `wpctl` (PipeWire), `pactl`, `fuser`, `powerprofilesctl`, `jq`, and
 the `omarchy-network-wifi`, `omarchy-bluetooth`, `omarchy-brightness-display`,
-`omarchy-capture-screenrecording`, `omarchy-reminder`, `omarchy-toggle` and
+`omarchy-capture-screenrecording`, `omarchy-reminder`, `omarchy-toggle`,
 `omarchy-clipboard-paste-text`, `omarchy-clipboard-paste-file`,
-`omarchy-clipboard-open` helpers. Clipboard image pruning uses `flock`, `stat`
-and `rm` from coreutils/util-linux. The system monitor probe uses `bash`, `jq`
+`omarchy-launch-browser`, `omarchy-launch-editor` and `omasnap` helpers.
+Clipboard image pruning uses `flock`, `stat` and `rm` from
+coreutils/util-linux. The system monitor probe uses `bash`, `jq`
 and `awk`, plus `hyprctl` when available to mark open app windows. It uses
 Quickshell's Qt 6 QML modules for media, networking, Bluetooth,
 UPower, PipeWire and the system tray. The launcher uses `fd` for fast file

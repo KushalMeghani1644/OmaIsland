@@ -78,6 +78,28 @@ test("removes and clears entries without mutating the input", () => {
   assert.deepEqual(Clipboard.clearHistory(), [])
 })
 
+test("matches clipboard entries by content identity for deletion confirmations", () => {
+  const image = { type: "image", path: "/tmp/a.png", inode: "5", gen: 2 }
+  assert.equal(Clipboard.sameEntry({ type: "text", text: "same text" }, { type: "text", text: "same text" }), true)
+  assert.equal(Clipboard.sameEntry(" kept ", { type: "text", text: " kept " }), true)
+  assert.equal(Clipboard.sameEntry({ type: "text", text: "a" }, { type: "text", text: "b" }), false)
+  assert.equal(Clipboard.sameEntry({ type: "text", text: "a" }, image), false)
+  assert.equal(Clipboard.sameEntry(image, { type: "image", path: "/tmp/a.png", inode: "5", gen: 2, mime: "image/jpeg" }), true)
+  assert.equal(Clipboard.sameEntry(image, { type: "image", path: "/tmp/a.png", inode: "6", gen: 2 }), false)
+  assert.equal(Clipboard.sameEntry(image, { type: "image", path: "/tmp/a.png", inode: "5", gen: 3 }), false)
+  assert.equal(Clipboard.sameEntry(image, { type: "image", path: "/tmp/b.png", inode: "5", gen: 2 }), false)
+  assert.equal(Clipboard.sameEntry(image, { type: "image", path: "/tmp/a.png" }), false)
+  assert.equal(Clipboard.sameEntry(null, image), false)
+
+  const history = [{ type: "text", text: "a" }, image, { type: "text", text: "b" }]
+  assert.equal(Clipboard.findEntryIndex(history, { type: "text", text: "b" }), 2)
+  assert.equal(Clipboard.findEntryIndex(history, { type: "image", path: "/tmp/a.png", inode: "5", gen: 2 }), 1)
+  assert.equal(Clipboard.findEntryIndex(history, { type: "text", text: "gone" }), -1)
+  assert.equal(Clipboard.findEntryIndex(history, { type: "image", path: "/tmp/a.png", inode: "9", gen: 2 }), -1)
+  assert.equal(Clipboard.findEntryIndex(history, null), -1)
+  assert.equal(Clipboard.findEntryIndex(null, image), -1)
+})
+
 test("finds removed clipboard images and defends the image directory", () => {
   const dir = "/state/omarchy/clipboard-images"
   const previous = [

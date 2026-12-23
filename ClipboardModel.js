@@ -84,6 +84,27 @@ function addEntry(history, entry, limit) {
   return next
 }
 
+function sameEntry(left, right) {
+  var a = normalizeEntry(left)
+  var b = normalizeEntry(right)
+  if (!a || !b || a.type !== b.type) return false
+  if (a.type === "image") {
+    return String(a.path || "") === String(b.path || "") &&
+      String(a.inode || "") === String(b.inode || "") &&
+      String(a.gen === undefined ? "" : a.gen) === String(b.gen === undefined ? "" : b.gen)
+  }
+  return String(a.text || "") === String(b.text || "")
+}
+
+function findEntryIndex(history, target) {
+  var values = Array.isArray(history) ? history : []
+  if (!normalizeEntry(target)) return -1
+  for (var i = 0; i < values.length; i++) {
+    if (sameEntry(values[i], target)) return i
+  }
+  return -1
+}
+
 function removeEntryAt(history, index) {
   var values = Array.isArray(history) ? history : []
   var target = Number(index)
@@ -330,6 +351,8 @@ if (typeof module !== "undefined") {
     entryKey: entryKey,
     parseHistory: parseHistory,
     addEntry: addEntry,
+    sameEntry: sameEntry,
+    findEntryIndex: findEntryIndex,
     removeEntryAt: removeEntryAt,
     clearHistory: clearHistory,
     removedImageEntries: removedImageEntries,
