@@ -1,6 +1,6 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
-const { readFileSync, mkdtempSync, statSync, rmSync } = require("node:fs")
+const { readFileSync, mkdtempSync, statSync, rmSync, writeFileSync, chmodSync } = require("node:fs")
 const { join } = require("node:path")
 const { tmpdir } = require("node:os")
 const { spawnSync } = require("node:child_process")
@@ -59,6 +59,13 @@ function makeHarness(options = {}) {
       count: 0,
       positionViewAtIndex() {},
       positionViewAtBeginning() {}
+    },
+    clipboardTextProcRef: {
+      running: false,
+      stdinEnabled: false,
+      payload: "",
+      action: "",
+      command: null
     },
     clipboardOpenProcRef: {
       running: false,
@@ -130,6 +137,11 @@ function setHistory(harness, entries) {
 
 function closeMenuAndResetProc(harness) {
   harness.root.settingsMenuOpen = true
+  harness.root.clipboardTextProcRef.running = false
+  harness.root.clipboardTextProcRef.stdinEnabled = false
+  harness.root.clipboardTextProcRef.payload = ""
+  harness.root.clipboardTextProcRef.action = ""
+  harness.root.clipboardTextProcRef.command = null
   harness.root.clipboardOpenProcRef.running = false
   harness.root.clipboardOpenProcRef.stdinEnabled = false
   harness.root.clipboardOpenProcRef.payload = ""
@@ -244,7 +256,7 @@ test("clipboard image delete does not match a replaced image at the same path", 
   assert.equal(h.execs.length, 0)
 })
 
-test("clipboard paste and copy pass the full entry text directly, never a history index", () => {
+test("clipboard paste and copy send text over stdin with fixed arguments", () => {
   const h = makeHarness()
   const longText = "first line\n" + "a".repeat(9000) + "\n--last"
   setHistory(h, [
@@ -254,23 +266,88 @@ test("clipboard paste and copy pass the full entry text directly, never a histor
 
   assert.equal(Core.pasteClipboardRow(h.root, h.env, 0), "ok")
   assert.equal(h.root.settingsMenuOpen, false)
-  assert.deepEqual(plain(h.execs[0]), [
-    "/opt/omarchy/bin/omarchy-clipboard-paste-text",
-    "--shift-insert",
-    longText
-  ])
-  assert.equal(h.execs[0].includes("--history-index"), false)
-  assert.equal(h.execs[0][2], longText)
+  const pasteProc = h.root.clipboardTextProcRef
+  assert.equal(pasteProc.running, true)
+  assert.equal(pasteProc.stdinEnabled, true)
+  assert.equal(pasteProc.payload, longText)
+  assert.equal(pasteProc.action, "paste")
+  const pasteArgv = plain(pasteProc.command)
+  assert.equal(pasteArgv[0], "sh")
+  assert.equal(pasteArgv[1], "-c")
+  assert.match(pasteArgv[2], /wl-copy/)
+  assert.match(pasteArgv[2], /wtype -M shift -k Insert -m shift/)
+  assert.equal(pasteArgv[3], "omarchy-clipboard-paste-text")
+  assert.equal(pasteArgv[4], "paste")
+  assert.equal(pasteArgv.includes(longText), false)
+  assert.equal(pasteArgv[2].includes(longText), false)
+  assert.equal(h.execs.length, 0)
 
   closeMenuAndResetProc(h)
   assert.equal(Core.copyClipboardRow(h.root, h.env, 1), "ok")
   assert.equal(h.root.settingsMenuOpen, false)
-  assert.deepEqual(plain(h.execs[1]), [
-    "/opt/omarchy/bin/omarchy-clipboard-paste-text",
-    "--copy-only",
-    "second entry"
-  ])
-  assert.equal(h.execs[1].includes("--history-index"), false)
+  const copyProc = h.root.clipboardTextProcRef
+  assert.equal(copyProc.running, true)
+  assert.equal(copyProc.stdinEnabled, true)
+  assert.equal(copyProc.payload, "second entry")
+  assert.equal(copyProc.action, "copy")
+  const copyArgv = plain(copyProc.command)
+  assert.equal(copyArgv[0], "sh")
+  assert.equal(copyArgv[4], "copy")
+  assert.equal(copyArgv.includes("second entry"), false)
+  assert.equal(h.execs.length, 0)
+})
+
+test("clipboard text script copies stdin exactly and pastes with fixed wtype arguments", () => {
+  const h = makeHarness()
+  const text = "--copy-only\nsecond line with 'quotes' \"and\" ünicode"
+  setHistory(h, [{ type: "text", text }])
+  const temp = mkdtempSync(join(tmpdir(), "omarchy-island-clipboard-text-"))
+  try {
+    const capture = join(temp, "clipboard.txt")
+    const log = join(temp, "wtype.log")
+    for (const [name, body] of [
+      ["wl-copy", '#!/bin/sh\ncat > "$CAPTURE"\n'],
+      ["wtype", '#!/bin/sh\nprintf "%s\\n" "$@" > "$PASTE_LOG"\n'],
+      ["sleep", '#!/bin/sh\nexit 0\n']
+    ]) {
+      const script = join(temp, name)
+      writeFileSync(script, body)
+      chmodSync(script, 0o755)
+    }
+    const env = {
+      ...process.env,
+      PATH: temp + ":" + process.env.PATH,
+      CAPTURE: capture,
+      PASTE_LOG: log
+    }
+
+    assert.equal(Core.pasteClipboardRow(h.root, h.env, 0), "ok")
+    const proc = h.root.clipboardTextProcRef
+    assert.equal(proc.payload, text)
+    assert.equal(plain(proc.command).includes(text), false)
+    const result = spawnSync(plain(proc.command)[0], plain(proc.command).slice(1), {
+      input: proc.payload,
+      encoding: "utf8",
+      env
+    })
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(readFileSync(capture, "utf8"), text)
+    assert.equal(readFileSync(log, "utf8"), "-M\nshift\n-k\nInsert\n-m\nshift\n")
+  } finally {
+    rmSync(temp, { recursive: true, force: true })
+  }
+})
+
+test("clipboard text actions report busy while a previous write is running", () => {
+  const h = makeHarness()
+  setHistory(h, [{ type: "text", text: "pending" }])
+  h.root.clipboardTextProcRef.running = true
+  h.root.clipboardTextProcRef.payload = "old"
+
+  assert.equal(Core.pasteClipboardRow(h.root, h.env, 0), "busy")
+  assert.equal(h.root.clipboardTextProcRef.payload, "old")
+  assert.equal(h.root.settingsMenuOpen, true)
+  assert.equal(h.execs.length, 0)
 })
 
 test("clipboard image paste and copy pass the entry path", () => {

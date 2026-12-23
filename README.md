@@ -262,12 +262,12 @@ menu is open, and keeps the stock plugin enabled so new copies keep arriving.
   entries show a thumbnail in the list and an aspect-fit preview with their
   capture timestamp. Up/Down, PageUp/PageDown and Home/End move the selection;
   Tab is reserved by the menu.
-- **Act on the selection.** Enter or Paste inserts it into the focused window
-  with Omarchy's `omarchy-clipboard-paste-text` or
-  `omarchy-clipboard-paste-file` helper; Shift+Enter copies only, Alt+Enter
-  opens URLs in the default browser, images in `omasnap`, and other text in the
-  default editor, and double-click pastes. The footer also has Copy, Open,
-  Delete and Delete-history buttons. Delete removes one entry after
+- **Act on the selection.** Enter or Paste writes text to the clipboard through
+  `wl-copy` stdin and triggers a Shift+Insert paste with fixed arguments; images
+  are pasted with Omarchy's `omarchy-clipboard-paste-file` helper. Shift+Enter
+  copies only, Alt+Enter opens URLs in the default browser, images in `omasnap`,
+  and other text in the default editor, and double-click pastes. The footer
+  also has Copy, Open, Delete and Delete-history buttons. Delete removes one entry after
   confirmation; Shift+Delete or the clear button asks before clearing all
   history. Escape or Cancel dismisses the prompt and returns to the clipboard
   menu.
@@ -595,7 +595,7 @@ OmaIsland relies on the tools that ship with Omarchy: `omarchy` /
 `omarchy-shell`, `wpctl` (PipeWire), `pactl`, `fuser`, `powerprofilesctl`, `jq`, and
 the `omarchy-network-wifi`, `omarchy-bluetooth`, `omarchy-brightness-display`,
 `omarchy-capture-screenrecording`, `omarchy-reminder`, `omarchy-toggle`,
-`omarchy-clipboard-paste-text`, `omarchy-clipboard-paste-file`,
+`omarchy-clipboard-paste-file`, `wl-copy`, `wtype`,
 `omarchy-launch-browser`, `omarchy-launch-editor` and `omasnap` helpers.
 Clipboard image pruning uses `flock`, `stat` and `rm` from
 coreutils/util-linux. The system monitor probe uses `bash`, `jq`
