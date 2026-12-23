@@ -634,7 +634,7 @@ network.
 ```sh
 omarchy plugin validate .
 /usr/lib/qt6/bin/qmllint -I /usr/share/omarchy/shell Main.qml IslandClipboard.qml IslandConfirm.qml IslandSettings.qml IslandPageSystem.qml IslandSystem.qml IslandCore.js ClipboardModel.js BatteryModel.js IslandMenus.js LauncherModel.js ConfirmModel.js SystemModel.js
-node --test tests/
+node --test tests/*.test.js
 ```
 
 ## License

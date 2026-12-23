@@ -383,9 +383,12 @@ function countApps(rows) {
   return count
 }
 
-function safeKillPid(pid, protectedPid) {
+function safeKillProcess(pid, start, protectedPid) {
   var value = Number(pid)
   if (!isFinite(value) || Math.floor(value) !== value || value <= 1) return false
+  if (start === null || start === undefined || start === "") return false
+  var started = Number(start)
+  if (!isFinite(started) || Math.floor(started) !== started || started < 0) return false
   if (protectedPid && value === Number(protectedPid)) return false
   return true
 }
@@ -444,7 +447,7 @@ if (typeof module !== "undefined") {
     selectionIndex: selectionIndex,
     cycleSort: cycleSort,
     countApps: countApps,
-    safeKillPid: safeKillPid,
+    safeKillProcess: safeKillProcess,
     processLabel: processLabel,
     formatMemory: formatMemory,
     formatMemoryShort: formatMemoryShort,
