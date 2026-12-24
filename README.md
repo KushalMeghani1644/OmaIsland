@@ -58,9 +58,10 @@ a fresh screenshot, media and a hovering cursor.
   to the charging state and time to full. The colour tracks the level (green
   above 70%, yellow down to 30%, red below). Unplugging gets a quieter
   "On battery" flash in the same style.
-- Live lyrics: a fourth card enabled by default, synced to the track and looked
-  up on LRCLIB unless `"lyrics": false` is set. The line being sung lights up
-  word by word, and the card keeps time with players that do not expose a
+- Live lyrics: an optional fourth card, off by default and enabled with
+  `"lyrics": true`. When enabled it is synced to the track and looked up on
+  LRCLIB; with no setting, no lyrics request is made. The line being sung lights
+  up word by word, and the card keeps time with players that do not expose a
   position (or update it only every few seconds).
 - System tray apps get a row of icons on the controls card: left-click for the
   app's primary action, middle-click for its secondary action, and right-click
@@ -432,9 +433,8 @@ o.bind("SUPER + CTRL + ALT + L", "Live lyrics", "omarchy-shell io.github.kushalm
 The service-menu shortcuts open without moving the mouse. Switching between
 them briefly returns to the compact pill before opening the new menu. The live
 lyrics shortcut opens the lyrics card with the card transition. Live lyrics
-are enabled by default; set `"lyrics": false` in the plugin settings to keep
-lookups off. Escape folds a service menu
-away, and pressing its shortcut again toggles it closed.
+are opt-in; set `"lyrics": true` in the plugin settings to enable lookups.
+Escape folds a service menu away, and pressing its shortcut again toggles it closed.
 
 `SUPER + SPACE` replaces Omarchy's launcher: the Island widens into a search
 field, and pressing it again (or Escape) closes it. The IPC commands are
@@ -442,11 +442,11 @@ field, and pressing it again (or Escape) closes it. The IPC commands are
 
 ## Live lyrics
 
-The fourth card follows the track from any MPRIS player. Lookups are **on by
-default**; opt out with `"lyrics": false` in the plugin settings. While enabled,
-the fields sent to `https://lrclib.net` are the track title, track artist,
-album artist, album name, and track duration (when the player publishes it).
-No lyrics request is made while lyrics are disabled.
+The fourth card follows the track from any MPRIS player. Lookups are **opt-in**:
+set `"lyrics": true` in the plugin settings to show the card and enable them.
+When enabled, the fields sent to `https://lrclib.net` are the track title,
+track artist, album artist, album name, and track duration (when the player
+publishes it). No lyrics request is made unless lyrics are explicitly enabled.
 
 - Lookup is more forgiving than a single exact query. The card cleans the
   player's title and artist, tries the exact LRCLIB record with the album and
@@ -571,7 +571,7 @@ The plugin reads its own entry in `~/.config/omarchy/shell.json` and follows edi
   "id": "io.github.kushalmeghani1644.island",
   "opacity": 0.7,
   "weather": false,
-  "lyrics": true,
+  "lyrics": false,
   "terminalClipboardWrites": false,
   "clocks": [
     { "label": "NYC", "tz": "America/New_York" },
@@ -584,7 +584,7 @@ The plugin reads its own entry in `~/.config/omarchy/shell.json` and follows edi
 |-----|---------|---------|
 | `opacity` | `0.7` | Pill background opacity, 0.3 to 1. Also adjustable with the Opacity slider on the pill's second card (hover the pill and swipe or click the page dots); the slider saves here. |
 | `autoHide` | `true` | Tuck the pill up into the top edge when idle, leaving a 3px sliver, so it does not cover app content. It comes back on its own for a hover on the sliver, any takeover, an empty desktop (the home page has no windows to cover), a new screenshot in `~/Pictures/Screenshots` (or `OMARCHY_SCREENSHOT_DIR`), media starting and track changes. It stays down while you are using it: a panel opened from the controls card holds it open, and a lost hover gets a 700ms grace before the tuck. Set to `false` to keep the pill always visible. |
-| `lyrics` | `true` | Live lyrics on a fourth card, highlighted word by word in time with the track; tap a line to seek, scroll to nudge sync. Enabled by default; set to `false` to hide the card and skip lookups. While enabled, each track gets looked up on `https://lrclib.net`, sending the track title, artist, album artist, album name and duration (when available), with the result cached for the session. |
+| `lyrics` | `false` | Live lyrics on a fourth card, highlighted word by word in time with the track; tap a line to seek, scroll to nudge sync. Off by default; set to `true` to show the card. While enabled, each track gets looked up on `https://lrclib.net`, sending the track title, artist, album artist, album name and duration (when available), with the result cached for the session. |
 | `terminalClipboardWrites` | `false` | Allow automatic OSC 52 clipboard writes from terminal output. Off by default; requires explicit `true` and is only honoured while the terminal pane is visible, never while hidden. Explicit copy (`Ctrl+Shift+C`) still works regardless. |
 | `weather` | `false` | Show the current temperature in the pill. The Weather menu is always available and fetches `https://wttr.in/<place>?format=j1` on open; `<place>` is empty for IP lookup. With this on it also refreshes every 30 minutes. Your IP is visible to that service. |
 | `clocks` | `[]` | Up to 3 world clocks. `tz` is an IANA timezone name. With none configured, the World clock menu follows the Elsewhen widget on the bar. |
@@ -608,10 +608,10 @@ packages, binaries or services are installed.
 
 ## Privacy and network
 
-Live lyrics are on by default: a track lookup sends its title, artist, album
-artist, album name and duration (when available) to `https://lrclib.net`;
-set `"lyrics": false` to keep it local and hide the card.
-Automatic terminal clipboard writes (OSC 52) are also off unless
+Live lyrics are opt-in: with `"lyrics": true`, a track lookup sends its title,
+artist, album artist, album name and duration (when available) to
+`https://lrclib.net`; without that setting, no lyrics request is made and the
+card stays hidden. Automatic terminal clipboard writes (OSC 52) are also off unless
 `terminalClipboardWrites` is explicitly `true`, and are dropped while the pane
 is hidden. Weather hits `https://wttr.in` when its
 menu is opened, and every 30 minutes only while `weather` is `true`; its

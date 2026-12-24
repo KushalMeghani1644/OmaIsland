@@ -14,6 +14,7 @@ const Core = vm.runInNewContext(`${source}
   deleteClipboardRow,
   confirmPendingAction,
   clipboardAction,
+  handleTerminalMessage,
   pasteClipboardRow,
   copyClipboardRow,
   openClipboardRow,
@@ -89,6 +90,8 @@ function makeHarness(options = {}) {
     confirmIcon: "",
     confirmDanger: true,
     confirmPayload: {},
+    terminalClipboardWritesEnabled: false,
+    terminalOpen: false,
     confirmFocus: null
   }
   Object.defineProperty(root, "clipboardRows", {
@@ -347,6 +350,51 @@ test("clipboard text actions report busy while a previous write is running", () 
   assert.equal(Core.pasteClipboardRow(h.root, h.env, 0), "busy")
   assert.equal(h.root.clipboardTextProcRef.payload, "old")
   assert.equal(h.root.settingsMenuOpen, true)
+  assert.equal(h.execs.length, 0)
+})
+
+test("terminal copy sends selected text over stdin with fixed arguments", () => {
+  const h = makeHarness()
+  const text = "selected terminal text\nwith --flag-like line"
+  Core.handleTerminalMessage(h.root, h.env, JSON.stringify({
+    type: "copy",
+    explicit: true,
+    text
+  }))
+  const proc = h.root.clipboardTextProcRef
+  assert.equal(proc.running, true)
+  assert.equal(proc.stdinEnabled, true)
+  assert.equal(proc.payload, text)
+  assert.equal(proc.action, "copy")
+  const argv = plain(proc.command)
+  assert.equal(argv[0], "sh")
+  assert.equal(argv[4], "copy")
+  assert.equal(argv.includes(text), false)
+  assert.equal(argv[2].includes(text), false)
+  assert.equal(h.execs.length, 0)
+})
+
+test("terminal automatic copy still requires opt-in and visibility", () => {
+  const h = makeHarness()
+  const message = JSON.stringify({
+    type: "copy",
+    automatic: true,
+    text: "automatic selection"
+  })
+
+  Core.handleTerminalMessage(h.root, h.env, message)
+  assert.equal(h.root.clipboardTextProcRef.running, false)
+  assert.equal(h.root.clipboardTextProcRef.payload, "")
+
+  h.root.terminalClipboardWritesEnabled = true
+  Core.handleTerminalMessage(h.root, h.env, message)
+  assert.equal(h.root.clipboardTextProcRef.running, false)
+
+  h.root.terminalOpen = true
+  Core.handleTerminalMessage(h.root, h.env, message)
+  assert.equal(h.root.clipboardTextProcRef.running, true)
+  assert.equal(h.root.clipboardTextProcRef.payload, "automatic selection")
+  assert.equal(h.root.clipboardTextProcRef.action, "copy")
   assert.equal(h.execs.length, 0)
 })
 
