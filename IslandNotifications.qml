@@ -7,11 +7,292 @@ Item {
   property var root: island
   property var strings: root ? root.stringsObj : null
   property string pendingHoverKey: ""
+  property var cardRegistry: ({})
+  property var stackCardRegistry: ({})
 
   Component.onCompleted: {
     if (island) {
       island.notificationInput = notificationInput
       island.notificationMenuList = notificationList
+    }
+  }
+
+  function registerCard(key, item) {
+    if (!key || !item) return
+    cardRegistry[String(key)] = item
+  }
+
+  function unregisterCard(key, item) {
+    if (!key) return
+    var k = String(key)
+    if (cardRegistry[k] === item) delete cardRegistry[k]
+  }
+
+  function registerStackCard(groupKey, item) {
+    if (!groupKey || !item) return
+    stackCardRegistry[String(groupKey)] = item
+  }
+
+  function unregisterStackCard(groupKey, item) {
+    if (!groupKey) return
+    var k = String(groupKey)
+    if (stackCardRegistry[k] === item) delete stackCardRegistry[k]
+  }
+
+  function dotColor(index) {
+    if (!root) return "#ffffff"
+    var pick = index % 6
+    if (pick === 0 || pick === 3) return root.accent
+    if (pick === 1 || pick === 4) return Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.90)
+    if (pick === 2) return Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.58)
+    return Qt.rgba(root.urgent.r, root.urgent.g, root.urgent.b, 0.88)
+  }
+
+  function spawnDissolveSlide(bx, by, bw, bh, rowObj, baseDelay) {
+    if (!burstLayer || Style.duration(100) <= 0) return
+    if (bw <= 0 || bh <= 0) return
+    var topY = Math.max(-6, by)
+    var botY = Math.min(burstLayer.height + 6, by + bh)
+    var visH = botY - topY
+    if (visH <= 8) return
+
+    var sweepDur = Math.max(160, Style.duration(360))
+    var slideDist = bw * 0.36
+    var wipeDist = bw * 0.92
+    var rowSummary = rowObj ? String(rowObj.summary || rowObj.app || "") : ""
+    var rowBody = rowObj ? String(rowObj.bodyLine || rowObj.body || "") : ""
+    var rowApp = rowObj ? String(rowObj.app || "") : ""
+    var rowGlyph = rowObj && rowObj.glyph ? String(rowObj.glyph) : (rowApp !== "" ? rowApp.charAt(0).toUpperCase() : "󰂚")
+    var rowIcon = root && rowObj ? root.notificationRowIconSource(rowObj) : ""
+
+    ghostComponent.createObject(burstLayer, {
+      startX: bx,
+      y: by,
+      fullW: bw,
+      fullH: bh,
+      slideDist: slideDist,
+      wipeDist: wipeDist,
+      delay: Math.max(0, Math.round(baseDelay)),
+      dur: sweepDur,
+      gSummary: rowSummary,
+      gBody: rowBody,
+      gGlyph: rowGlyph,
+      gIcon: rowIcon
+    })
+
+    // Emit dots directly from the moving disintegration seam so they peel off as the card slides right.
+    var cols = 10
+    var rows = bh > 96 ? 5 : 4
+    for (var c = 0; c < cols; c++) {
+      var fracX = c / Math.max(1, cols - 1)
+      var seamX = bx + fracX * slideDist + fracX * wipeDist
+      var emitDelay = Math.max(0, Math.round(baseDelay + fracX * 260))
+      for (var r = 0; r < rows; r++) {
+        var fracY = rows > 1 ? r / (rows - 1) : 0.5
+        var py = topY + 7 + fracY * Math.max(10, visH - 14) + (Math.random() - 0.5) * 10
+        var px = seamX + (Math.random() - 0.5) * 16
+        var sz = 2.8 + Math.random() * 4.2
+        var dx = 64 + Math.random() * 125
+        var dy = (fracY - 0.5) * 26 + (Math.random() - 0.5) * 18
+        var dotDelay = emitDelay + Math.round(Math.random() * 40)
+        var dotDur = Math.max(150, Style.duration(Math.round(340 + Math.random() * 190)))
+        dotComponent.createObject(burstLayer, {
+          x: px - sz / 2,
+          y: py - sz / 2,
+          size: sz,
+          dotFill: dotColor(c + r * 3),
+          dx: dx,
+          dy: dy,
+          delay: dotDelay,
+          dur: dotDur
+        })
+      }
+    }
+  }
+
+  function spawnDeleteBurst(key) {
+    if (!burstLayer || Style.duration(100) <= 0) return
+    var item = cardRegistry[String(key || "")]
+    if (item && item.visible && item.width > 0 && item.height > 0) {
+      var pt = item.mapToItem(burstLayer, 0, 0)
+      spawnDissolveSlide(pt.x, pt.y, item.width, item.height, item.row, 0)
+      return
+    }
+    spawnDissolveSlide(12, Math.max(12, burstLayer.height * 0.25), Math.max(160, burstLayer.width - 24), 86, null, 0)
+  }
+
+  function spawnClearBurst() {
+    if (!burstLayer || Style.duration(100) <= 0) return
+    var targets = []
+    var seen = ({})
+    var mapList = [cardRegistry, stackCardRegistry]
+    for (var m = 0; m < mapList.length; m++) {
+      var map = mapList[m]
+      for (var k in map) {
+        var item = map[k]
+        if (!item || !item.visible || item.opacity < 0.2 || item.width <= 0 || item.height <= 0) continue
+        var pt = item.mapToItem(burstLayer, 0, 0)
+        if (pt.y + item.height < 0 || pt.y > burstLayer.height) continue
+        var sig = Math.round(pt.y / 8) + ":" + Math.round(pt.x / 8)
+        if (seen[sig]) continue
+        seen[sig] = true
+        targets.push({ x: pt.x, y: pt.y, w: item.width, h: item.height, row: item.row })
+      }
+    }
+    targets.sort(function(a, b) { return a.y - b.y })
+    if (targets.length === 0) {
+      spawnDissolveSlide(12, Math.max(12, burstLayer.height * 0.2), Math.max(160, burstLayer.width - 24), 92, null, 0)
+      return
+    }
+    var limit = Math.min(targets.length, 4)
+    for (var i = 0; i < limit; i++) {
+      var t = targets[i]
+      spawnDissolveSlide(t.x, t.y, t.w, t.h, t.row, i * 65)
+    }
+  }
+
+  Connections {
+    target: root
+    function onNotificationDeleteBurst(key) { islandPart.spawnDeleteBurst(key) }
+    function onNotificationClearBurst() { islandPart.spawnClearBurst() }
+  }
+
+  Component {
+    id: ghostComponent
+    Item {
+      id: ghost
+      property real startX: 0
+      property real fullW: 320
+      property real fullH: 80
+      property real slideDist: 110
+      property real wipeDist: 280
+      property int delay: 0
+      property int dur: 360
+      property string gSummary: ""
+      property string gBody: ""
+      property string gGlyph: "󰂚"
+      property string gIcon: ""
+      property real progress: 0
+
+      x: startX + progress * slideDist + progress * wipeDist
+      width: Math.max(0, fullW - progress * wipeDist)
+      height: fullH
+      clip: true
+      opacity: Math.max(0, 1 - progress * 0.92)
+
+      SequentialAnimation {
+        running: true
+        PauseAnimation { duration: ghost.delay }
+        NumberAnimation {
+          target: ghost
+          property: "progress"
+          from: 0
+          to: 1
+          duration: ghost.dur
+          easing.type: Easing.OutCubic
+        }
+        onFinished: ghost.destroy()
+      }
+
+      Rectangle {
+        x: -ghost.progress * ghost.wipeDist
+        width: ghost.fullW
+        height: ghost.fullH
+        radius: 12
+        color: Qt.tint(root.surfaceColor, Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.06))
+        border.width: 1
+        border.color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.32)
+
+        Row {
+          x: 12
+          y: 12
+          width: parent.width - 24
+          spacing: 10
+          Rectangle {
+            width: 34
+            height: 34
+            radius: 10
+            color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.08)
+            Image {
+              id: ghostIconImg
+              anchors.centerIn: parent
+              width: 22
+              height: 22
+              source: ghost.gIcon
+              sourceSize: Qt.size(44, 44)
+              fillMode: Image.PreserveAspectFit
+              visible: status === Image.Ready
+              smooth: true
+            }
+            G {
+              visible: ghostIconImg.status !== Image.Ready
+              anchors.centerIn: parent
+              text: ghost.gGlyph
+              color: root.fg
+              font.pixelSize: 15
+            }
+          }
+          Column {
+            width: Math.max(0, parent.width - 48)
+            spacing: 3
+            anchors.verticalCenter: parent.verticalCenter
+            T {
+              width: parent.width
+              text: ghost.gSummary
+              color: root.fg
+              font.pixelSize: 12
+              font.bold: true
+              elide: Text.ElideRight
+            }
+            T {
+              width: parent.width
+              visible: text !== ""
+              text: ghost.gBody
+              color: root.fg
+              opacity: 0.72
+              font.pixelSize: 11
+              elide: Text.ElideRight
+            }
+          }
+        }
+      }
+    }
+  }
+
+  Component {
+    id: dotComponent
+    Rectangle {
+      id: dot
+      property real size: 5
+      property color dotFill: "#ffffff"
+      property real dx: 90
+      property real dy: 0
+      property int delay: 0
+      property int dur: 420
+      width: size
+      height: size
+      radius: size / 2
+      color: dotFill
+      opacity: 0
+      scale: 0.6
+      antialiasing: true
+      SequentialAnimation {
+        running: true
+        PauseAnimation { duration: dot.delay }
+        ParallelAnimation {
+          NumberAnimation { target: dot; property: "x"; to: dot.x + dot.dx; duration: dot.dur; easing.type: Easing.OutCubic }
+          NumberAnimation { target: dot; property: "y"; to: dot.y + dot.dy; duration: dot.dur; easing.type: Easing.OutCubic }
+          SequentialAnimation {
+            NumberAnimation { target: dot; property: "opacity"; to: 0.96; duration: Math.min(70, Math.round(dot.dur * 0.2)); easing.type: Easing.OutCubic }
+            NumberAnimation { target: dot; property: "opacity"; to: 0; duration: Math.max(80, Math.round(dot.dur * 0.8)); easing.type: Easing.InCubic }
+          }
+          SequentialAnimation {
+            NumberAnimation { target: dot; property: "scale"; to: 1.08; duration: Math.min(80, Math.round(dot.dur * 0.22)); easing.type: Easing.OutCubic }
+            NumberAnimation { target: dot; property: "scale"; to: 0.08; duration: Math.max(80, Math.round(dot.dur * 0.78)); easing.type: Easing.OutCubic }
+          }
+        }
+        onFinished: dot.destroy()
+      }
     }
   }
 
@@ -69,6 +350,8 @@ Item {
     property bool showGroupToggle: false
     property int stackCount: 0
     property bool stackedLook: false
+    property string trackKey: ""
+    property string trackStackKey: ""
     readonly property string iconSource: root && card.row ? root.notificationRowIconSource(card.row) : ""
     readonly property bool isUrgent: card.row && Number(card.row.urgency) === 2
     readonly property string metaText: {
@@ -86,6 +369,21 @@ Item {
     signal dismissRow()
     signal deleteRow()
     signal toggleGroup()
+
+    Component.onCompleted: {
+      if (card.trackKey !== "") islandPart.registerCard(card.trackKey, card)
+      if (card.trackStackKey !== "") islandPart.registerStackCard(card.trackStackKey, card)
+    }
+    onTrackKeyChanged: {
+      if (card.trackKey !== "") islandPart.registerCard(card.trackKey, card)
+    }
+    onTrackStackKeyChanged: {
+      if (card.trackStackKey !== "") islandPart.registerStackCard(card.trackStackKey, card)
+    }
+    Component.onDestruction: {
+      if (card.trackKey !== "") islandPart.unregisterCard(card.trackKey, card)
+      if (card.trackStackKey !== "") islandPart.unregisterStackCard(card.trackStackKey, card)
+    }
 
     width: parent ? parent.width : 0
     height: cardBody.implicitHeight + 22
@@ -464,6 +762,7 @@ Item {
               required property var modelData
               row: modelData
               live: true
+              trackKey: String(modelData.key || "")
               onInvokeDeed: function(index) { root.invokeLiveNotification(modelData.key, index) }
               onActivateRow: root.activateLiveNotification(modelData.key)
               onDismissRow: root.dismissLiveNotification(modelData.key)
@@ -623,10 +922,12 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                       }
                       G {
-                        text: groupItem.isExpanded ? "󰅃" : "󰅀"
+                        text: "󰅀"
                         color: root.dim
                         font.pixelSize: 12
                         anchors.verticalCenter: parent.verticalCenter
+                        rotation: groupItem.isExpanded ? 180 : 0
+                        Behavior on rotation { NumberAnimation { duration: Style.duration(200); easing.type: Easing.OutCubic } }
                       }
                     }
 
@@ -652,27 +953,38 @@ Item {
                   }
                 }
 
-                // Expanded stack (or single notification)
+                // Animated stack body (crossfades and smoothly resizes between deck and expanded fan-out)
                 Item {
-                  visible: groupItem.isExpanded
+                  id: stackBody
                   width: parent.width
-                  height: expandedRow.implicitHeight
+                  height: groupItem.isExpanded ? expandedRow.implicitHeight : collapsedDeck.implicitHeight
                   clip: true
-
-                  Rectangle {
-                    visible: groupItem.isMulti
-                    x: 5
-                    y: 4
-                    width: 2
-                    height: Math.max(0, expandedColumn.implicitHeight - 8)
-                    radius: 1
-                    color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.35)
+                  Behavior on height {
+                    NumberAnimation { duration: Style.duration(230); easing.type: Easing.OutCubic }
                   }
 
+                  // Expanded stack (or single notification)
                   Item {
                     id: expandedRow
-                    width: parent.width
+                    anchors { left: parent.left; right: parent.right; top: parent.top }
                     implicitHeight: expandedColumn.implicitHeight
+                    y: groupItem.isExpanded ? 0 : -10
+                    opacity: groupItem.isExpanded ? 1 : 0
+                    enabled: groupItem.isExpanded
+                    visible: opacity > 0.01
+                    Behavior on opacity { NumberAnimation { duration: Style.duration(200); easing.type: Easing.OutCubic } }
+                    Behavior on y { NumberAnimation { duration: Style.duration(220); easing.type: Easing.OutCubic } }
+
+                    Rectangle {
+                      visible: groupItem.isMulti
+                      x: 5
+                      y: 4
+                      width: 2
+                      height: Math.max(0, expandedColumn.implicitHeight - 8)
+                      radius: 1
+                      color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.35)
+                    }
+
                     Column {
                       id: expandedColumn
                       x: groupItem.isMulti ? 15 : 0
@@ -682,76 +994,103 @@ Item {
                         model: groupItem.group.displayRows
                         delegate: NotifCard {
                           required property var modelData
+                          required property int index
                           row: modelData
                           live: false
-                          onInvokeDeed: function(index) { root.invokeHistoryNotification(modelData.key, index) }
+                          trackKey: String(modelData.key || "")
+                          opacity: groupItem.isExpanded ? 1 : 0
+                          transform: Translate {
+                            y: groupItem.isExpanded ? 0 : -Math.min(index, 4) * 14
+                            Behavior on y {
+                              NumberAnimation {
+                                duration: Style.duration(200 + Math.min(index, 4) * 35)
+                                easing.type: Easing.OutCubic
+                              }
+                            }
+                          }
+                          Behavior on opacity {
+                            NumberAnimation {
+                              duration: Style.duration(180 + Math.min(index, 4) * 35)
+                              easing.type: Easing.OutCubic
+                            }
+                          }
+                          onInvokeDeed: function(idx) { root.invokeHistoryNotification(modelData.key, idx) }
                           onDeleteRow: root.requestNotificationDelete(modelData.key)
                           onActivateRow: { if (modelData.deeds && modelData.deeds.length > 0) root.invokeHistoryNotification(modelData.key, 0) }
                         }
                       }
                     }
                   }
-                }
 
-                // Collapsed stacked deck preview
-                Item {
-                  visible: groupItem.isMulti && !groupItem.isExpanded
-                  width: parent.width
-                  height: collapsedCard.height + (groupItem.group.count > 2 ? 16 : 9)
+                  // Collapsed stacked deck preview
+                  Item {
+                    id: collapsedDeck
+                    anchors { left: parent.left; right: parent.right; top: parent.top }
+                    implicitHeight: groupItem.isMulti ? collapsedCard.height + (groupItem.group.count > 2 ? 16 : 9) : 0
+                    opacity: groupItem.isMulti && !groupItem.isExpanded ? 1 : 0
+                    scale: groupItem.isMulti && !groupItem.isExpanded ? 1 : 0.97
+                    enabled: groupItem.isMulti && !groupItem.isExpanded
+                    visible: groupItem.isMulti && opacity > 0.01
+                    Behavior on opacity { NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
 
-                  // 3rd card peeking beneath
-                  Rectangle {
-                    visible: groupItem.group.count > 2
-                    z: 1
-                    x: 20
-                    y: collapsedCard.height - 6
-                    width: Math.max(0, parent.width - 40)
-                    height: 22
-                    radius: 11
-                    color: Qt.tint(root.surfaceColor, Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.03))
-                    border.width: 1
-                    border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.13)
-                  }
-
-                  // 2nd card peeking beneath
-                  Rectangle {
-                    visible: groupItem.group.count > 1
-                    z: 2
-                    x: 10
-                    y: collapsedCard.height - 13
-                    width: Math.max(0, parent.width - 20)
-                    height: 22
-                    radius: 11
-                    color: Qt.tint(root.surfaceColor, Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.055))
-                    border.width: 1
-                    border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.18)
-                  }
-
-                  NotifCard {
-                    id: collapsedCard
-                    z: 3
-                    width: parent.width
-                    row: groupItem.group.displayRows.length > 0 ? groupItem.group.displayRows[0] : null
-                    showGroupToggle: true
-                    stackCount: groupItem.group.count
-                    stackedLook: true
-                    onActivateRow: {
-                      if (islandPart.pendingHoverKey === groupItem.group.key) {
-                        hoverExpandTimer.stop()
-                        islandPart.pendingHoverKey = ""
-                      }
-                      root.toggleNotificationGroup(groupItem.group.key, false)
+                    // 3rd card peeking beneath
+                    Rectangle {
+                      visible: groupItem.group.count > 2
+                      z: 1
+                      x: 20
+                      y: groupItem.isExpanded ? Math.max(0, collapsedCard.height - 22) : collapsedCard.height - 6
+                      width: Math.max(0, parent.width - 40)
+                      height: 22
+                      radius: 11
+                      color: Qt.tint(root.surfaceColor, Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.03))
+                      border.width: 1
+                      border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.13)
+                      Behavior on y { NumberAnimation { duration: Style.duration(190); easing.type: Easing.OutCubic } }
                     }
-                    onToggleGroup: {
-                      if (islandPart.pendingHoverKey === groupItem.group.key) {
-                        hoverExpandTimer.stop()
-                        islandPart.pendingHoverKey = ""
-                      }
-                      root.toggleNotificationGroup(groupItem.group.key, false)
+
+                    // 2nd card peeking beneath
+                    Rectangle {
+                      visible: groupItem.group.count > 1
+                      z: 2
+                      x: 10
+                      y: groupItem.isExpanded ? Math.max(0, collapsedCard.height - 24) : collapsedCard.height - 13
+                      width: Math.max(0, parent.width - 20)
+                      height: 22
+                      radius: 11
+                      color: Qt.tint(root.surfaceColor, Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.055))
+                      border.width: 1
+                      border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.18)
+                      Behavior on y { NumberAnimation { duration: Style.duration(190); easing.type: Easing.OutCubic } }
                     }
-                    onInvokeDeed: function(index) {
-                      if (groupItem.group.displayRows.length > 0) {
-                        root.invokeHistoryNotification(groupItem.group.displayRows[0].key, index)
+
+                    NotifCard {
+                      id: collapsedCard
+                      z: 3
+                      width: parent.width
+                      row: groupItem.group.displayRows.length > 0 ? groupItem.group.displayRows[0] : null
+                      showGroupToggle: true
+                      stackCount: groupItem.group.count
+                      stackedLook: true
+                      trackStackKey: String(groupItem.group.key || "")
+                      onActivateRow: {
+                        if (islandPart.pendingHoverKey === groupItem.group.key) {
+                          hoverExpandTimer.stop()
+                          islandPart.pendingHoverKey = ""
+                        }
+                        root.toggleNotificationGroup(groupItem.group.key, false)
+                      }
+                      onToggleGroup: {
+                        if (islandPart.pendingHoverKey === groupItem.group.key) {
+                          hoverExpandTimer.stop()
+                          islandPart.pendingHoverKey = ""
+                        }
+                        root.toggleNotificationGroup(groupItem.group.key, false)
+                      }
+                      onInvokeDeed: function(idx) {
+                        if (groupItem.group.displayRows.length > 0) {
+                          root.invokeHistoryNotification(groupItem.group.displayRows[0].key, idx)
+                        }
                       }
                     }
                   }
@@ -764,7 +1103,19 @@ Item {
           Item {
             width: parent.width
             height: emptyState.implicitHeight
-            visible: root.notificationLiveRows.length === 0 && root.notificationHistoryGroups.length === 0
+            readonly property bool emptyActive: root.notificationLiveRows.length === 0 && root.notificationHistoryGroups.length === 0
+            visible: emptyActive || opacity > 0.01
+            opacity: emptyActive ? 1 : 0
+            scale: emptyActive ? 1 : 0.92
+            Behavior on opacity {
+              SequentialAnimation {
+                PauseAnimation { duration: Style.duration(120) }
+                NumberAnimation { duration: Style.duration(260); easing.type: Easing.OutCubic }
+              }
+            }
+            Behavior on scale {
+              NumberAnimation { duration: Style.duration(300); easing.type: Easing.OutCubic }
+            }
             Column {
               id: emptyState
               width: parent.width
@@ -810,6 +1161,15 @@ Item {
             Math.max(0, (notificationList.contentY / Math.max(1, notificationList.contentHeight - notificationList.height)) * (parent.height - height))
           )
         }
+      }
+
+      // Overlay layer for playful dot-dissolve burst particles
+      Item {
+        id: burstLayer
+        anchors.fill: parent
+        z: 50
+        enabled: false
+        clip: false
       }
     }
   }

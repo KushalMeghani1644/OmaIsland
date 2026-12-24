@@ -293,6 +293,26 @@ test("history clear/delete use the shared confirmation flow", () => {
   assert.equal(h.root.notifHistoryFileRef.text.trim(), "[]")
 })
 
+test("delete and clear fire dot-dissolve burst signals before removing notifications", () => {
+  const h = makeHarness()
+  const events = []
+  h.root.settingsMenuOpen = true
+  h.root.settingsFocus = "notifications"
+  h.root.notificationDeleteBurst = key => events.push(["delete", key, h.root.notificationHistory.length])
+  h.root.notificationClearBurst = () => events.push(["clear", h.root.notificationHistory.length])
+  h.root.notificationHistory = [
+    NotificationModel.normalise({ key: "b1", app: "App", summary: "One", ts: 10, closed_ts: 11, closed_reason: "dismissed" }),
+    NotificationModel.normalise({ key: "b2", app: "App", summary: "Two", ts: 12, closed_ts: 13, closed_reason: "dismissed" }),
+    NotificationModel.normalise({ key: "b3", app: "App", summary: "Three", ts: 14, closed_ts: 15, closed_reason: "dismissed" })
+  ]
+  assert.equal(Core.requestNotificationDelete(h.root, h.env, "b2"), "confirm")
+  assert.equal(Core.confirmPendingAction(h.root, h.env), "ok")
+  assert.deepEqual(events[0], ["delete", "b2", 3])
+  assert.equal(Core.requestNotificationClear(h.root, h.env), "confirm")
+  assert.equal(Core.confirmPendingAction(h.root, h.env), "ok")
+  assert.deepEqual(events[1], ["clear", 2])
+})
+
 test("probe and keyboard IPC report live state", () => {
   const h = makeHarness()
   const n = fakeNotification({ id: 8 })

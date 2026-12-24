@@ -53,6 +53,8 @@ Item { id: root; property var shell: null; property var manifest: null; property
   property int notificationLiveCount: 0; property int notificationKeySeed: 0; property bool notificationDnd: false
   property var notificationInput: null; property var notificationMenuList: null; property string notificationQuery: ""; property var notificationExpanded: []; property string notificationHoverGroup: ""; property string notificationSuppressedHoverGroup: ""
   property var notifLiveFileRef: notifLiveFile; property var notifHistoryFileRef: notifHistoryFile; property var notifQuietFileRef: notifQuietFile; property var notifSaveTimerRef: notifSaveTimer; property var notifExpireTimerRef: notifExpireTimer
+  signal notificationDeleteBurst(string key)
+  signal notificationClearBurst()
   function notificationCopyRow(row) { var out={}; for(var k in row) out[k]=row[k]; return out }
   function notificationTimeText(ts) { var n=Number(ts)||0; if(n<=0)return ""; var d=new Date(n*1000); if(isNaN(d.getTime()))return ""; var now=new Date(); var same=d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth()&&d.getDate()===now.getDate(); return Qt.formatDateTime(d,same?"HH:mm":"d MMM HH:mm") }
   readonly property var notificationLiveRows: { var order=(root.notificationOrder||[]).slice().reverse(); var map=root.notificationLiveMap||{}; var tokens=NotificationModel.queryTokens(root.notificationQuery); var out=[];
