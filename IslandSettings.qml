@@ -7,7 +7,7 @@ import "IslandMenus.js" as IslandMenus
 import Quickshell.Networking
 import Quickshell.Services.UPower
 Item { id: islandPart; property var island: null; property var root: island; property var strings: root?root.stringsObj:null; property date clockDate: root?root.clockDate:new Date; Component.onCompleted: { if(island){island.wifiPasswordInput=wifiPasswordInput;island.wifiIdentityInput=wifiIdentityInput} }
-  Item { id: settingsMenuRoot; x: 0; y: 0; width: parent.width; height: parent.height; opacity: root.settingsMenuOpen&&root.settingsFocus!=="clipboard"&&root.settingsFocus!=="system"?1:0; visible: opacity>0; Behavior on opacity {
+  Item { id: settingsMenuRoot; x: 0; y: 0; width: parent.width; height: parent.height; opacity: root.settingsMenuOpen&&root.settingsFocus!=="clipboard"&&root.settingsFocus!=="system"&&root.settingsFocus!=="notifications"?1:0; visible: opacity>0; Behavior on opacity {
       NumberAnimation { duration: Style.duration(160) } }
     Item { x: 18; y: 14; width: parent.width-36; height: 34; G { id: settingsGlyphText; anchors { left: parent.left; verticalCenter: parent.verticalCenter }
         text: root.settingsGlyph; font.pixelSize: 23 }

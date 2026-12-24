@@ -78,7 +78,15 @@ test("confirmation copy exists for every dialog kind", () => {
   for (const key of [
     "confirm.cancel",
     "clipboard.deleteHistory", "clipboard.deleteEntry", "clipboard.deleteEntryBody",
-    "clipboard.confirmClear", "clipboard.cancel", "clipboard.delete"
+    "clipboard.confirmClear", "clipboard.cancel", "clipboard.delete",
+    "notifications.more", "notifications.title", "notifications.loading",
+    "notifications.none", "notifications.empty", "notifications.noMatches",
+    "notifications.search", "notifications.clear", "notifications.clearTitle",
+    "notifications.clearBody", "notifications.clearAction", "notifications.cancel",
+    "notifications.deleteTitle", "notifications.deleteBody", "notifications.deleteAction",
+    "notifications.dismiss", "notifications.copyCode", "notifications.copyThisCode",
+    "notifications.openLink", "notifications.dndOn", "notifications.dndOff",
+    "notifications.liveHeader", "notifications.historyHeader"
   ]) {
     assert.equal(typeof strings[key], "string", `missing ${key}`)
     assert.ok(strings[key].trim().length > 0, `empty ${key}`)

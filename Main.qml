@@ -10,6 +10,7 @@ import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
 import Quickshell.Services.UPower
 import Quickshell.Services.SystemTray
+import Quickshell.Services.Notifications
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui as Ui
@@ -21,6 +22,7 @@ import "ConfirmModel.js" as ConfirmModel
 import "LauncherModel.js" as LauncherModel
 import "IslandMenus.js" as IslandMenus
 import "Lyrics.js" as Lyrics
+import "NotificationModel.js" as NotificationModel
 import "Settings.js" as Settings
 import "SystemModel.js" as SystemModel
 import "IslandCore.js" as IslandCore
@@ -39,12 +41,37 @@ Item { id: root; property var shell: null; property var manifest: null; property
   property var statusProcRef: statusProc; property var statusRecheckRef: statusRecheck; property var sudoRecheckRef: sudoRecheck; property var takeTimerRef: takeTimer; property var terminalFocusPrimeTimerRef: terminalFocusPrimeTimer
   property var terminalProcRef: terminalProc; property var tipTimerRef: tipTimer; property var toastKillRef: toastKill; property var trayOpenerComponentRef: trayOpenerComponent; property var weatherProcRef: weatherProc
   property var wifiConnectProcRef: wifiConnectProc; property var wifiVerifyProcRef: wifiVerifyProc
-  readonly property var coreEnv: ({Qt,Quickshell,Settings,IslandMenus,LauncherModel,Lyrics,SystemModel,BatteryModel,ClipboardModel,ClipboardShortcut,ConfirmModel,Commons,Bluetooth,Networking,UPower,Mpris,OmarchyMenuModel,WifiSecurityType,UPowerDeviceState,ListView})
+  readonly property var coreEnv: ({Qt,Quickshell,Settings,IslandMenus,LauncherModel,Lyrics,SystemModel,BatteryModel,ClipboardModel,ClipboardShortcut,ConfirmModel,NotificationModel,Hyprland,NotificationUrgency,Commons,Bluetooth,Networking,UPower,Mpris,OmarchyMenuModel,WifiSecurityType,UPowerDeviceState,ListView})
   readonly property string pluginId: manifest&&manifest.id?manifest.id:"io.github.kushalmeghani1644.island"; property string omarchyPath: Quickshell.env("OMARCHY_PATH")||"/usr/share/omarchy"; readonly property string fetchScript: Qt.resolvedUrl("fetch.sh").toString().replace("file://","")
   readonly property string searchScript: Qt.resolvedUrl("search.sh").toString().replace("file://",""); readonly property string barWidgetScript: Qt.resolvedUrl("bar-widgets.sh").toString().replace("file://",""); readonly property string systemScript: Qt.resolvedUrl("system.sh").toString().replace("file://","")
   readonly property string homeDir: Quickshell.env("HOME")||""; readonly property int lyricsMaxBytes: 524288; readonly property int weatherMaxBytes: 65536; readonly property string stateDir: { var home=Quickshell.env("XDG_STATE_HOME");if(!home)home=Quickshell.env("HOME")+"/.local/state";return home }
   readonly property string settingsCachePath: stateDir+"/omarchy/oma-island-settings.json"; property var savedSettings: ({}); property bool savedSettingsReady: false; property var configEntry: null; property bool configReady: false
   readonly property string clipboardHistoryPath: root.stateDir+"/omarchy/clipboard-history.json"; readonly property string clipboardImageDir: root.stateDir+"/omarchy/clipboard-images"; readonly property int clipboardHistoryLimit: 500
+  readonly property string notificationStateDir: root.stateDir+"/omarchy/notifications"
+  property bool notifStoreReady: false; property bool notifLiveLoaded: false; property bool notifHistoryLoaded: false; property bool notifQuietLoaded: false
+  property var notificationLiveEntries: []; property var notificationHistory: []; property var notificationUnsaved: ({}); property var notificationLiveMap: ({}); property var notificationOrder: []; property var notificationDeadlines: ({})
+  property int notificationLiveCount: 0; property int notificationKeySeed: 0; property bool notificationDnd: false
+  property var notificationInput: null; property var notificationMenuList: null; property string notificationQuery: ""; property var notificationExpanded: []; property string notificationHoverGroup: ""; property string notificationSuppressedHoverGroup: ""
+  property var notifLiveFileRef: notifLiveFile; property var notifHistoryFileRef: notifHistoryFile; property var notifQuietFileRef: notifQuietFile; property var notifSaveTimerRef: notifSaveTimer; property var notifExpireTimerRef: notifExpireTimer
+  function notificationCopyRow(row) { var out={}; for(var k in row) out[k]=row[k]; return out }
+  function notificationTimeText(ts) { var n=Number(ts)||0; if(n<=0)return ""; var d=new Date(n*1000); if(isNaN(d.getTime()))return ""; var now=new Date(); var same=d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth()&&d.getDate()===now.getDate(); return Qt.formatDateTime(d,same?"HH:mm":"d MMM HH:mm") }
+  readonly property var notificationLiveRows: { var order=(root.notificationOrder||[]).slice().reverse(); var map=root.notificationLiveMap||{}; var tokens=NotificationModel.queryTokens(root.notificationQuery); var out=[];
+    for(var i=0;i<order.length;i++){ var entry=map[order[i]]; if(!entry||!entry.row)continue; if(!NotificationModel.rowMatches(entry.row,tokens))continue; var row=root.notificationCopyRow(entry.row);
+      row.live=true; row.key=String(entry.row.key||order[i]); row.deeds=root.notificationRowDeeds(entry.row,entry.actions||[]); row.timeText=root.notificationTimeText(entry.row.ts); out.push(row) } return out }
+  readonly property var notificationHistoryGroups: {
+    var groups=NotificationModel.groupRows(root.notificationHistory||[],{query:root.notificationQuery});
+    for(var i=0;i<groups.length;i++){
+      var g=groups[i]; var rows=[];
+      for(var j=0;j<g.rows.length;j++){ var row=root.notificationCopyRow(g.rows[j]); row.deeds=root.notificationRowDeeds(row,[]); row.timeText=root.notificationTimeText(row.ts); row.closedText=root.notificationTimeText(row.closed_ts); rows.push(row) }
+      g.displayRows=rows
+    }
+    return groups
+  }
+  readonly property string notificationMenuStatus: { if(!root.notifLiveLoaded||!root.notifHistoryLoaded)return strings.t("notifications.loading"); var q=root.notificationQuery.trim();
+    if(q!==""){ var matches=(root.notificationLiveRows||[]).length; var groups=root.notificationHistoryGroups||[]; for(var i=0;i<groups.length;i++)matches+=Number(groups[i].count)||0; return strings.tn("notifications.matches",matches).arg(Commons.I18n.formatNumber(matches)) }
+    var hist=(root.notificationHistory||[]).length; var live=root.notificationLiveCount||0; if(hist===0&&live===0)return strings.t("notifications.none"); var status=strings.tn("notifications.entries",hist).arg(Commons.I18n.formatNumber(hist));
+    if(live>0)status=strings.t("notifications.active").arg(Commons.I18n.formatNumber(live))+" · "+status; return status }
+  readonly property string notificationEmptyText: { if(!root.notifLiveLoaded||!root.notifHistoryLoaded)return strings.t("notifications.loading"); var q=root.notificationQuery.trim(); if(q!=="")return strings.t("notifications.noMatches").arg(q); return strings.t("notifications.empty") }
   property int restoreAttempts: 0; onShellChanged: { if(shell)root.reconcileSettings() }
   FileView { id: configFile; path: (Quickshell.env("XDG_CONFIG_HOME")||Quickshell.env("HOME")+"/.config")+"/omarchy/shell.json"; watchChanges: true; onFileChanged: reload(); onLoaded: { try{var cfg=JSON.parse(text());var list=cfg&&Array.isArray(cfg.plugins)?cfg.plugins:[];var entry=null;for(var i=0;i<list.length;i++)if(list[i]&&list[i].id===root.pluginId){entry=list[i];
     break}root.configEntry=entry;root.configReady=true;root.reconcileSettings();var ids={};var zones=[];root.weatherUnit="";var layout=cfg&&cfg.bar&&cfg.bar.layout?cfg.bar.layout:null;
@@ -56,6 +83,18 @@ Item { id: root; property var shell: null; property var manifest: null; property
     onLoadFailed: function(error){root.savedSettings={};root.savedSettingsReady=true;root.reconcileSettings()}; onSaveFailed: function(error){console.warn("OmaIsland: cannot save its settings cache:",FileViewError.toString(error))} }
   FileView { id: clipboardHistoryFile; path: root.clipboardHistoryPath; watchChanges: true; atomicWrites: true; printErrors: false; onFileChanged: reload(); onLoaded: root.acceptClipboardHistory(text(),false); onLoadFailed: root.acceptClipboardHistory("[]",true)
     onSaveFailed: function(error){console.warn("OmaIsland: cannot save clipboard history:",FileViewError.toString(error))} }
+  FileView { id: notifLiveFile; path: root.notifStoreReady?root.notificationStateDir+"/live.json":""; atomicWrites: true; printErrors: false; onLoaded: root.acceptNotificationLive(text()); onLoadFailed: root.acceptNotificationLive("")
+    onSaveFailed: function(error){console.warn("OmaIsland: cannot save live notifications:",FileViewError.toString(error))} }
+  FileView { id: notifHistoryFile; path: root.notifStoreReady?root.notificationStateDir+"/history.json":""; atomicWrites: true; printErrors: false; onLoaded: root.acceptNotificationHistory(text()); onLoadFailed: root.acceptNotificationHistory("")
+    onSaveFailed: function(error){console.warn("OmaIsland: cannot save notification history:",FileViewError.toString(error))} }
+  FileView { id: notifQuietFile; path: root.notifStoreReady?root.notificationStateDir+"/quiet.json":""; atomicWrites: true; printErrors: false; onLoaded: root.acceptNotificationQuiet(text()); onLoadFailed: root.acceptNotificationQuiet("")
+    onSaveFailed: function(error){console.warn("OmaIsland: cannot save notification quiet state:",FileViewError.toString(error))} }
+  Process { id: notifStorePrepare; running: true; command: ["bash","-c","umask 077\ndir=$1\nmkdir -p -- \"$dir\" && chmod 700 -- \"$dir\" || exit 1\nfor name in live.json history.json quiet.json; do\n  file=$dir/$name\n  if [[ -L $file ]]; then rm -f -- \"$file\"; fi\n  if [[ -f $file ]]; then chmod 600 -- \"$file\"; elif [[ ! -e $file ]]; then : >\"$file\"; fi\ndone\n","notif-state-prepare",root.notificationStateDir]
+    onExited: function(code){ root.notifyStorePrepared(code) } }
+  Timer { id: notifSaveTimer; interval: 250; repeat: false; onTriggered: root.flushNotificationStore(false) }
+  Timer { id: notifExpireTimer; interval: 250; repeat: true; running: false; onTriggered: root.expireNotificationsDue() }
+  NotificationServer { id: notificationServer; keepOnReload: false; actionsSupported: true; imageSupported: true; bodyMarkupSupported: true; bodyHyperlinksSupported: true; persistenceSupported: true
+    onNotification: function(notification){ root.handleNotification(notification) } }
   Timer { id: restoreRetry; interval: 500; repeat: false; onTriggered: root.reconcileSettings() }
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   readonly property color fg: Theme.fg; readonly property color dim: Theme.dim; readonly property color accent: Theme.accent; readonly property color urgent: Theme.urgent; readonly property color orange: Theme.orange
@@ -95,10 +134,10 @@ Item { id: root; property var shell: null; property var manifest: null; property
     onStarted: { if(stdinEnabled){write(payload);payload="";stdinEnabled=false} }
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.openClipboardFile(text) }
     onExited: function(exitCode){if(exitCode!==0)console.warn("OmaIsland: cannot write clipboard text to open in the editor") } }
-  Component.onDestruction: { if(terminalProc.running)terminalProc.running=false;if(clipboardProc.running)clipboardProc.running=false;if(clipboardBindProc.running)clipboardBindProc.running=false;if(clipboardTextProc.running)clipboardTextProc.running=false;if(clipboardOpenProc.running)clipboardOpenProc.running=false }
-  property string takeover: ""; property string tIcon: ""; property string tAppName: ""; property string tTitle: ""; property string tBody: ""; property var notificationActions: []; property real tValue: 0; property bool tHasAction: false
+  Component.onDestruction: { root.flushNotificationStore(true);if(notifStorePrepare.running)notifStorePrepare.running=false;if(terminalProc.running)terminalProc.running=false;if(clipboardProc.running)clipboardProc.running=false;if(clipboardBindProc.running)clipboardBindProc.running=false;if(clipboardTextProc.running)clipboardTextProc.running=false;if(clipboardOpenProc.running)clipboardOpenProc.running=false }
+  property string takeover: ""; property string tIcon: ""; property string tGlyph: ""; property string tImage: ""; property string tBodyRich: ""; property string tAppName: ""; property string tTitle: ""; property string tBody: ""; property var notificationActions: []; property real tValue: 0; property bool tHasAction: false
   property bool keepToast: false; property bool hovered: false; property bool peek: false; property bool forcedOpen: false; property bool settingsMenuOpen: false; property string settingsFocus: "battery"
-  property string pendingSettingsFocus: "battery"; property bool menuSwitching: false; readonly property var menuSections: ["battery","wifi","bluetooth","weather","clocks","agents","clipboard","system"]; property bool pendingLyricsPage: false
+  property string pendingSettingsFocus: "battery"; property bool menuSwitching: false; readonly property var menuSections: ["battery","wifi","bluetooth","weather","clocks","agents","clipboard","system","notifications"]; property bool pendingLyricsPage: false
   property var clipboardHistory: []; property bool clipboardHistoryLoaded: false; property var clipboardTombstones: ({}); property string clipboardQuery: ""; property int clipboardSelected: 0
   property var systemSnapshot: null; property var systemPrevSnapshot: null; property var systemProcesses: []; property int systemSelectedPid: -1; property string systemQuery: ""; property string systemSort: "cpu"; property bool systemAppsOnly: false; property bool systemPaused: false; property bool systemLoading: false; property string systemError: ""; property int systemParentPid: 0; property double systemUpdatedAt: 0; property real tempNow: -1; property string tempLabel: ""; property var loadNow: [0,0,0]
   property bool confirmOpen: false; property int confirmSelected: 1; property string confirmKind: ""; property string confirmTitle: ""; property string confirmBody: ""; property string confirmLabel: ""; property string confirmCancelLabel: ""; property string confirmIcon: ""; property bool confirmDanger: true; property var confirmPayload: ({})
@@ -127,7 +166,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
   readonly property bool expanded: !menuSwitching&&(hovered||peek||forcedOpen||settingsMenuOpen||trayMenuOpen||wifiPromptOpen||launcherOpen||terminalOpen||confirmOpen); Timer { id: forcedTimer; interval: 3e4; onTriggered: root.forcedOpen=false }
   Timer { id: settingsMenuSwitchTimer; interval: 350; onTriggered: { root.settingsFocus=root.pendingSettingsFocus;root.menuSwitching=false;if(root.pendingLyricsPage){root.pendingLyricsPage=false;root.page=root.lyricsPage;root.forcedOpen=true}else{root.settingsMenuOpen=true} } }
   onForcedOpenChanged: { if(forcedOpen){forcedTimer.restart();leaveTimer.stop()} }
-  Timer { id: takeTimer; onTriggered: root.endTakeover() }
+  Timer { id: takeTimer; onTriggered: root.finishTakeover() }
   Timer { id: peekTimer; interval: 3e3; onTriggered: root.peek=false }
   Timer { id: leaveTimer; interval: root.settingsMenuOpen||root.trayMenuOpen?700:root.expanded?500:250; onTriggered: { if(root.confirmOpen)return;if(root.wifiPromptOpen&&root.wifiPromptBusy)return;root.hovered=false;root.forcedOpen=false;if(root.settingsMenuOpen)root.closeSettingsMenu();if(root.trayMenuOpen)root.closeTrayMenu() } }
   Process { id: cursorPosProc; command: ["hyprctl","-j","cursorpos"]; stdout: StdioCollector { waitForEnd: true; onStreamFinished: { if(!root.hovered)return;var px=NaN,py=NaN;try{var p=JSON.parse(text);px=Number(p.x);py=Number(p.y)}catch(e){return}if(!isFinite(px)||!isFinite(py)||!win.screen||win.width<=0)return;
@@ -136,11 +175,15 @@ Item { id: root; property var shell: null; property var manifest: null; property
   Timer { id: cursorPosWatch; interval: 500; repeat: true; running: root.hovered&&root.autoHide; onTriggered: { if(!cursorPosProc.running)cursorPosProc.running=true } }
   property string lastTrack: ""; readonly property string trackKey: hasMedia?player.trackTitle+"|"+player.trackArtist:""; onTrackKeyChanged: { if(trackKey!==""&&trackKey!==lastTrack&&playing)peekPop(3e3);lastTrack=trackKey;lyricOffset=0;lyricNudge="";anchorPosition(0);syncPosition();if(!lyricsEnabled)return;if(trackKey===""){
   lyrics=null;return}var info=root.lyricsInfo();var cached=root.cachedLyrics(info);if(cached){lyricsDebounce.stop();lyrics=cached}else{lyrics=null;lyricsDebounce.restart()} }
-  property int nStage: 0; property var nStrings: []; property var nActions: []; Process { id: dbusMon; running: true; command: ["dbus-monitor","--session","interface='org.freedesktop.Notifications',member='Notify'"]; stdout: SplitParser {
-      onRead: function(line){if(line.indexOf("method call")===0){if(line.indexOf("member=Notify")!==-1){root.nStage=1;root.nStrings=[];root.nActions=[]}return}if(root.nStage===0)return;var t=line.trim();if(root.nStage===2){if(t==="array [")root.nStage=3;return}if(root.nStage===3&&t==="]"){root.nStage=0;root.finishNotification();return}var m=line.match(/^\s*string "(.*)"$/);if(!m)return;if(root.nStage===1){root.nStrings.push(m[1].slice(0,512));if(root.nStrings.length===4)root.nStage=2}else if(root.nActions.length<20)root.nActions.push(m[1].slice(0,128))} } }
-  readonly property string notificationIconSource: { var icon=BatteryModel.safeIconName(tIcon);return icon?Quickshell.iconPath(icon,true):"" }
-  Process { id: killProc; command: ["omarchy-shell","-q","notifications","dismissOne"] }
-  Timer { id: toastKill; interval: 60; onTriggered: { if(!killProc.running)killProc.running=true } }
+  function notificationRowIconSource(row) {
+    if(!row)return "";
+    var image=String(row.image||"");
+    if(image!==""){ if(/^image:\/\/qsimage\/[0-9]+\/[0-9]+$/.test(image))return image; var local=NotificationModel.localImageUrl(image); if(local!=="")return local }
+    var icon=BatteryModel.safeIconName(row.appIcon);
+    return icon?Quickshell.iconPath(icon,true):""
+  }
+  readonly property string notificationIconSource: root.notificationRowIconSource({image:root.tImage,appIcon:root.tIcon})
+  Timer { id: toastKill; interval: 60 }
   readonly property var sink: Pipewire.defaultAudioSink; PwObjectTracker { objects: root.sink?[root.sink]:[] }
   readonly property real vol: sink&&sink.audio?sink.audio.volume:-1; readonly property bool muted: sink&&sink.audio?sink.audio.muted:false; readonly property var source: Pipewire.defaultAudioSource; PwObjectTracker {
     objects: root.source?[root.source]:[] }
@@ -213,7 +256,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
   Timer { interval: 3e5; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.refreshAgents() }
   Timer { interval: 6e4; running: root.settingsMenuOpen&&root.settingsFocus==="agents"; repeat: true; onTriggered: root.refreshAgents() }
   Timer { id: sudoRecheck; interval: 4e3; onTriggered: { if(!sudoProc.running)sudoProc.running=true } }
-  Component.onCompleted: { App.root=root;sudoProc.running=true;refreshAgents();root.syncClipboardShortcut();if(!shotProc.running)shotProc.running=true;if(!launcherCommandsProc.running)launcherCommandsProc.running=true }
+  Component.onCompleted: { App.root=root;sudoProc.running=true;refreshAgents();root.syncClipboardShortcut();if(!notifStorePrepare.running)notifStorePrepare.running=true;if(!shotProc.running)shotProc.running=true;if(!launcherCommandsProc.running)launcherCommandsProc.running=true }
   onHoveredChanged: { if(hovered){refreshStatus();if(!sudoProc.running)sudoProc.running=true}else page=0;syncWifiScanner() }
   onSettingsFocusChanged: { closeSettingsContext();syncWifiScanner() }
   Process { id: wifiConnectProc; property string pendingPassword: ""; property string errText: ""; stdinEnabled: true; stdout: StdioCollector { waitForEnd: true }
@@ -231,6 +274,23 @@ Item { id: root; property var shell: null; property var manifest: null; property
     onExited: function(code){ if(code!==0){ root.systemLoading=false; if(root.settingsMenuOpen&&root.settingsFocus==="system"&&root.systemError==="")root.systemError=root.stringsObj.t("system.error") } } }
   Timer { id: systemPollTimer; interval: 1500; repeat: true; running: root.settingsMenuOpen&&root.settingsFocus==="system"&&!root.systemPaused; triggeredOnStart: true; onTriggered: root.refreshSystem() }
   Timer { id: systemRefreshDebounce; interval: 300; onTriggered: root.refreshSystem() }
+  ShellIpc { target: "notifications"
+    function ping(): string { return "ok" }
+    function isDnd(): string { return root.notificationDnd?"on":"off" }
+    function toggleDnd(): string { return root.toggleNotificationDnd() }
+    function setDnd(value: string): string { return root.setNotificationDnd(String(value||"").toLowerCase()) }
+    function act(): string { return root.notificationIpcAct() }
+    function dismissOne(): string { return root.dismissNotification() }
+    function dismissAll(): string { root.clearAllLiveNotifications("dismissed"); return "ok" }
+    function invokeLast(): string { return root.activateNewestNotification() }
+    function invokeAction(n: int): string { return root.invokeNotification((Number(n)||1)-1) }
+    function keyboard(): string { if(root.settingsMenuOpen&&root.settingsFocus==="notifications"){ root.closeSettingsMenu(); return "off" } root.openNotificationsMenu(); return "on" }
+    function showHistory(): string { root.openNotificationsMenu(); return "ok" }
+    function dismiss(summary: string): string { return root.dismissNotificationsBySummary(String(summary||""))>0?"ok":"none" }
+    function count(): string { return String(root.notificationLiveCount||0) }
+    function expand(on: string): string { var v=String(on===undefined||on===null?"":on); if(v==="1"||v==="true")root.forcedOpen=true; else if(v==="0"||v==="false")root.forcedOpen=false; else root.forcedOpen=!root.forcedOpen; return root.forcedOpen?"expanded":"collapsed" }
+    function probe(): string { return root.notificationProbe() }
+  }
   ShellIpc { target: "io.github.kushalmeghani1644.island"; function press(kind: string): string { root.pressStatus(kind);return"ok" }
     function media(action: string): string { var p=root.player;if(!p)return"none";if(action==="prev")p.previous();else if(action==="next")p.next();else p.togglePlaying();return"ok" }
     function expand(on: string): string { root.forcedOpen=on==="1";return"ok" }
@@ -324,8 +384,8 @@ Item { id: root; property var shell: null; property var manifest: null; property
   id:"toggle",label:row.connected?strings.t("bluetooth.disconnect"):row.known?strings.t("bluetooth.connect"):strings.t("bluetooth.pair")});if(row.known)out.push({id:"forget",label:strings.t("bluetooth.forget"),
   danger:true});if(row.known)out.push({id:"trust",label:row.trusted?strings.t("bluetooth.untrust"):strings.t("bluetooth.trust")});if(hasBarEntry("omarchy.bluetooth"))out.push({id:"panel",
   label:strings.t("bluetooth.settings")})}return out }
-  onSettingsMenuOpenChanged: { syncWifiScanner();if(!settingsMenuOpen){closeSettingsContext();if(wifiPromptOpen)closeWifiPrompt();root.resetClipboardMenu();root.resetSystemMenu()}if(settingsMenuOpen){if(settingsFocus==="weather")refreshWeather(true);else if(settingsFocus==="agents")refreshAgents();else if(settingsFocus==="clipboard")root.openClipboardMenu();else if(settingsFocus==="system")root.openSystemMenu();
-  Qt.callLater(function(){if(root.settingsMenuOpen&&root.settingsFocus==="clipboard"&&root.clipboardInput)root.clipboardInput.forceActiveFocus();else if(root.settingsMenuOpen&&root.settingsFocus==="system"&&root.systemInput)root.systemInput.forceActiveFocus();else if(keyCatcher)keyCatcher.forceActiveFocus()})} }
+  onSettingsMenuOpenChanged: { syncWifiScanner();if(!settingsMenuOpen){closeSettingsContext();if(wifiPromptOpen)closeWifiPrompt();root.resetClipboardMenu();root.resetSystemMenu();root.resetNotificationMenu()}if(settingsMenuOpen){if(settingsFocus==="weather")refreshWeather(true);else if(settingsFocus==="agents")refreshAgents();else if(settingsFocus==="clipboard")root.openClipboardMenu();else if(settingsFocus==="system")root.openSystemMenu();else if(settingsFocus==="notifications")root.openNotificationMenu();
+  Qt.callLater(function(){if(root.settingsMenuOpen&&root.settingsFocus==="clipboard"&&root.clipboardInput)root.clipboardInput.forceActiveFocus();else if(root.settingsMenuOpen&&root.settingsFocus==="system"&&root.systemInput)root.systemInput.forceActiveFocus();else if(root.settingsMenuOpen&&root.settingsFocus==="notifications"&&root.notificationInput)root.notificationInput.forceActiveFocus();else if(keyCatcher)keyCatcher.forceActiveFocus()})} }
   readonly property var trayItems: { var values=SystemTray.items?SystemTray.items.values:[];var out=[];for(var i=0;i<values.length;i++){var item=values[i];if(!item||item.status===Status.Passive)continue;out.push(item)}
   return out }
   readonly property bool trayRowVisible: trayItems.length>0; readonly property var trayVisibleItems: trayItems.length>12?trayItems.slice(0,11):trayItems
@@ -353,9 +413,9 @@ Item { id: root; property var shell: null; property var manifest: null; property
     running: root.btScanning&&!root.btAdapter.discovering; onTriggered: { root.btOwesStop=true;root.btAdapter.discovering=true } }
   Timer { interval: 1e3; repeat: true; running: !root.btScanning&&root.btOwesStop&&root.btAdapter!==null&&root.btAdapter.discovering; onTriggered: root.btAdapter.discovering=false }
   Connections { target: root.btAdapter; function onDiscoveringChanged() { if(root.btAdapter&&!root.btAdapter.discovering)root.btOwesStop=false } }
-  readonly property string settingsTitle: settingsFocus==="system"?strings.t("system.title"):settingsFocus==="clipboard"?strings.t("clipboard.title"):settingsFocus==="wifi"?strings.t("wifi.title"):settingsFocus==="bluetooth"?strings.t("bluetooth.title"):settingsFocus==="weather"?strings.t("weather.title"):settingsFocus==="clocks"?strings.t("clocks.title"):settingsFocus==="agents"?strings.t("agents.title"):strings.t("battery.title")
-  readonly property string settingsGlyph: settingsFocus==="system"?"󰍛":settingsFocus==="clipboard"?"󰅌":settingsFocus==="wifi"?root.connectedWifi?"󰤨":Networking.wifiEnabled?"󰤭":"󰤮":settingsFocus==="bluetooth"?root.btAdapter&&root.btAdapter.enabled?root.btConnectedName!==""?"󰂱":"󰂯":"󰂲":settingsFocus==="weather"?root.weatherReport?root.weatherReport.glyph:"󰖐":settingsFocus==="clocks"?"󰥔":settingsFocus==="agents"?"󱚣":root.batteryGlyph
-  readonly property string settingsStatus: settingsFocus==="system"?root.systemMenuStatus:settingsFocus==="clipboard"?root.clipboardMenuStatus:settingsFocus==="wifi"?root.wifiLabel:settingsFocus==="bluetooth"?root.btLabel:settingsFocus==="weather"?root.weatherMenuStatus:settingsFocus==="clocks"?root.clocksMenuStatus:settingsFocus==="agents"?root.agentsMenuStatus:root.batteryStateLabel+(root.batteryInfo.rate?" · "+root.batteryReading("rate"):"")
+  readonly property string settingsTitle: settingsFocus==="system"?strings.t("system.title"):settingsFocus==="notifications"?strings.t("notifications.title"):settingsFocus==="clipboard"?strings.t("clipboard.title"):settingsFocus==="wifi"?strings.t("wifi.title"):settingsFocus==="bluetooth"?strings.t("bluetooth.title"):settingsFocus==="weather"?strings.t("weather.title"):settingsFocus==="clocks"?strings.t("clocks.title"):settingsFocus==="agents"?strings.t("agents.title"):strings.t("battery.title")
+  readonly property string settingsGlyph: settingsFocus==="system"?"󰍛":settingsFocus==="notifications"?"󰂚":settingsFocus==="clipboard"?"󰅌":settingsFocus==="wifi"?root.connectedWifi?"󰤨":Networking.wifiEnabled?"󰤭":"󰤮":settingsFocus==="bluetooth"?root.btAdapter&&root.btAdapter.enabled?root.btConnectedName!==""?"󰂱":"󰂯":"󰂲":settingsFocus==="weather"?root.weatherReport?root.weatherReport.glyph:"󰖐":settingsFocus==="clocks"?"󰥔":settingsFocus==="agents"?"󱚣":root.batteryGlyph
+  readonly property string settingsStatus: settingsFocus==="system"?root.systemMenuStatus:settingsFocus==="notifications"?root.notificationMenuStatus:settingsFocus==="clipboard"?root.clipboardMenuStatus:settingsFocus==="wifi"?root.wifiLabel:settingsFocus==="bluetooth"?root.btLabel:settingsFocus==="weather"?root.weatherMenuStatus:settingsFocus==="clocks"?root.clocksMenuStatus:settingsFocus==="agents"?root.agentsMenuStatus:root.batteryStateLabel+(root.batteryInfo.rate?" · "+root.batteryReading("rate"):"")
   readonly property var batteryDevice: UPower.displayDevice; readonly property bool batteryPresent: !!(batteryDevice&&batteryDevice.isPresent)
   readonly property real batteryFraction: batteryPresent?Math.max(0,Math.min(1,Number(batteryDevice.percentage)||0)):0; readonly property color batteryLevelColor: batteryFraction>.7?green:batteryFraction>=.3?yellow:red
   readonly property string batteryGlyph: { if(!batteryPresent)return"󰂑";if(!UPower.onBattery&&batteryDevice.state!==UPowerDeviceState.FullyCharged){var chargingIcons=["󰢜","󰂆","󰂇","󰂈","󰢝","󰂉","󰢞","󰂊","󰂋","󰂅"];return chargingIcons[Math.max(0,
@@ -383,7 +443,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
   onPageChanged: { tipItem=null;tipText="" }
   onTakeoverChanged: { tipItem=null;tipText="" }
   readonly property real compactW: (hasMedia?222:132)+activeCount*20+(terminalBackgroundAlive&&!terminalOpen?22:0); readonly property real compactH: 32; readonly property real topGap: 4; readonly property real maxCardW: 460
-  readonly property real maxCardH: 246; readonly property real systemMenuHeight: 380; readonly property bool autoHide: !(settings&&settings.autoHide===false); readonly property real tuckedPeek: 3; readonly property real hoverMargin: 24; readonly property bool desktopEmpty: { var ws=Hyprland.focusedWorkspace;return!(ws&&ws.toplevels&&ws.toplevels.values.length>0) }
+  readonly property real maxCardH: 246; readonly property real systemMenuHeight: 380; readonly property real notifMenuWidth: 540; readonly property real notifMenuHeight: 440; readonly property bool autoHide: !(settings&&settings.autoHide===false); readonly property real tuckedPeek: 3; readonly property real hoverMargin: 24; readonly property bool desktopEmpty: { var ws=Hyprland.focusedWorkspace;return!(ws&&ws.toplevels&&ws.toplevels.values.length>0) }
   readonly property bool panelOpen: { var list=Quickshell.windows?Quickshell.windows.values:[];for(var i=0;i<list.length;i++){var w=list[i];if(!w||w.open!==true)continue;var owner=w.owner;var id=owner?String(owner.moduleName||""):"";
   if(id==="")continue;for(var j=0;j<panelCatalog.length;j++)if(sameWidget(id,panelCatalog[j].id))return true;for(var k=0;k<barWidgets.length;k++)if(sameWidget(id,barWidgets[k].id))return true}
   return false }
@@ -391,12 +451,12 @@ Item { id: root; property var shell: null; property var manifest: null; property
   readonly property string screenshotDir: { var env=Quickshell.env("OMARCHY_SCREENSHOT_DIR");return env!==undefined&&env!==null&&String(env)!==""?String(env):Quickshell.env("HOME")+"/Pictures/Screenshots" }
   property string lastShot: ""; property bool shotBaseline: false; Process { id: shotProc; command: ["sh","-c",'ls -t1 "$1" 2>/dev/null | head -1',"sh",root.screenshotDir]; stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.noteShot(text.trim()) } }
   FileView { path: root.screenshotDir+"/"; watchChanges: true; printErrors: false; onFileChanged: { if(!shotProc.running)shotProc.running=true } }
-  readonly property real targetW: { if(menuSwitching)return compactW;if(terminalOpen)return terminalWidth;if(launcherOpen)return launcherWidth;if(trayMenuOpen)return maxCardW;if(takeover==="notif")return notificationActions.length>1?460:notificationActions.length>0?420:380;
+  readonly property real targetW: { if(menuSwitching)return compactW;if(terminalOpen)return terminalWidth;if(launcherOpen)return launcherWidth;if(trayMenuOpen)return maxCardW;if(settingsMenuOpen&&settingsFocus==="notifications")return notifMenuWidth;if(takeover==="notif")return notificationActions.length>1?540:notificationActions.length>0?480:440;
   if(takeover==="volume"||takeover==="brightness")return 260;if(takeover==="charging"||takeover==="unplugged")return 284;if(takeover==="workspace")return 130;if(takeover==="caps")return 200;
   if(expanded)return maxCardW;return compactW }
   readonly property real targetH: { if(menuSwitching)return compactH;if(terminalOpen)return terminalHeight;if(launcherOpen)return launcherHeight;if(trayMenuOpen){var rows=trayMenuRows();var content=0;for(var i=0;i<rows.length;
-  i++)content+=rows[i].isSeparator?9:28;return Math.max(132,Math.min(maxCardH,62+content+4))}if(takeover==="notif")return 64;if(takeover==="volume"||takeover==="brightness")return 48;
-  if(takeover==="charging"||takeover==="unplugged")return 58;if(takeover==="workspace"||takeover==="caps")return 44;if(settingsMenuOpen)return settingsFocus==="system"?systemMenuHeight:maxCardH;if(expanded)return page===0?hasMedia?188:140:page===1?(root.source!==null?168:140)+(root.trayRowVisible?36:0)+root.barWidgetRowHeight:page===2?184:maxCardH;
+  i++)content+=rows[i].isSeparator?9:28;return Math.max(132,Math.min(maxCardH,62+content+4))}if(takeover==="notif")return 68;if(takeover==="volume"||takeover==="brightness")return 48;
+  if(takeover==="charging"||takeover==="unplugged")return 58;if(takeover==="workspace"||takeover==="caps")return 44;if(settingsMenuOpen)return settingsFocus==="system"?systemMenuHeight:settingsFocus==="notifications"?notifMenuHeight:maxCardH;if(expanded)return page===0?hasMedia?188:140:page===1?(root.source!==null?168:140)+(root.trayRowVisible?36:0)+root.barWidgetRowHeight:page===2?184:maxCardH;
   return compactH }
   QsMenuOpener { id: trayMenuOpener; menu: root.trayMenuOwner?root.trayMenuOwner.menu:null }
   function reconcileSettings() { return IslandCore.reconcileSettings(root,coreEnv) }
@@ -428,10 +488,39 @@ Item { id: root; property var shell: null; property var manifest: null; property
   function lyricGlowHtml(line) { return IslandCore.lyricGlowHtml(root,coreEnv,line) }
   function showTakeover(kind, icon, title, body, value, ms) { return IslandCore.showTakeover(root,coreEnv,kind,icon,title,body,value,ms) }
   function endTakeover() { return IslandCore.endTakeover(root,coreEnv) }
-  function finishNotification() { return IslandCore.finishNotification(root,coreEnv) }
+  function handleNotification(notification) { return IslandCore.handleNotification(root,coreEnv,notification) }
+  function notifyStorePrepared(code) { var ok=IslandCore.notificationPrepareDone(root,coreEnv,code); if(!ok)console.warn("OmaIsland: cannot prepare notification state folder"); return ok }
+  function flushNotificationStore(closing) { var left=IslandCore.flushNotificationStore(root,coreEnv,closing); if(!closing&&left&&(left.live||left.history||left.quiet)&&root.notifSaveTimerRef&&!root.notifSaveTimerRef.running)root.notifSaveTimerRef.running=true; return left }
+  function acceptNotificationLive(raw) { var n=IslandCore.acceptNotificationLive(root,coreEnv,raw); if(root.notifLiveLoaded&&root.notificationUnsaved&&root.notificationUnsaved.live)root.flushNotificationStore(false); return n }
+  function acceptNotificationHistory(raw) { var n=IslandCore.acceptNotificationHistory(root,coreEnv,raw); if(root.notifHistoryLoaded&&root.notificationUnsaved&&root.notificationUnsaved.history)root.flushNotificationStore(false); return n }
+  function acceptNotificationQuiet(raw) { var n=IslandCore.acceptNotificationQuiet(root,coreEnv,raw); if(root.notifQuietLoaded&&root.notificationUnsaved&&root.notificationUnsaved.quiet)root.flushNotificationStore(false); return n }
+  function expireNotificationsDue() { return IslandCore.expireNotificationsDue(root,coreEnv) }
+  function finishTakeover() { return IslandCore.finishTakeover(root,coreEnv) }
   function dismissNotification() { return IslandCore.dismissNotification(root,coreEnv) }
   function invokeNotification(actionIndex) { return IslandCore.invokeNotification(root,coreEnv,actionIndex) }
   function openNotificationActions() { return IslandCore.openNotificationActions(root,coreEnv) }
+  function notificationRowDeeds(row, senderActions) { return IslandCore.notificationRowDeeds(root,coreEnv,row,senderActions) }
+  function activateNewestNotification() { return IslandCore.activateLiveNotification(root,coreEnv) }
+  function activateLiveNotification(key) { return IslandCore.activateLiveNotification(root,coreEnv,key) }
+  function invokeLiveNotification(key, index) { return IslandCore.invokeLiveNotification(root,coreEnv,key,index) }
+  function invokeHistoryNotification(key, index) { return IslandCore.invokeHistoryNotification(root,coreEnv,key,index) }
+  function dismissLiveNotification(key) { return IslandCore.dismissLiveNotification(root,coreEnv,key) }
+  function clearAllLiveNotifications(reason) { return IslandCore.clearAllLiveNotifications(root,coreEnv,reason) }
+  function dismissNotificationsBySummary(summary) { return IslandCore.dismissNotificationsBySummary(root,coreEnv,summary) }
+  function requestNotificationClear() { return IslandCore.requestNotificationClear(root,coreEnv) }
+  function requestNotificationDelete(key) { return IslandCore.requestNotificationDelete(root,coreEnv,key) }
+  function resetNotificationMenu() { return IslandCore.resetNotificationMenu(root,coreEnv) }
+  function openNotificationMenu() { return IslandCore.openNotificationMenu(root,coreEnv) }
+  function openNotificationsMenu() { return IslandCore.openNotificationsMenu(root,coreEnv) }
+  function setNotificationQuery(value) { return IslandCore.setNotificationQuery(root,coreEnv,value) }
+  function setNotificationHoverGroup(key) { return IslandCore.setNotificationHoverGroup(root,coreEnv,key) }
+  function clearNotificationHoverGroup(key) { return IslandCore.clearNotificationHoverGroup(root,coreEnv,key) }
+  function toggleNotificationGroup(key, currentlyExpanded) { return IslandCore.toggleNotificationGroup(root,coreEnv,key,currentlyExpanded) }
+  function handleNotificationKey(event) { return IslandCore.handleNotificationKey(root,coreEnv,event) }
+  function setNotificationDnd(value) { return IslandCore.setNotificationDnd(root,coreEnv,value===true||value==="on"||value==="1"||value==="true"||value==="yes") }
+  function toggleNotificationDnd(value) { return IslandCore.toggleNotificationDnd(root,coreEnv,value) }
+  function notificationProbe() { return IslandCore.notificationProbe(root,coreEnv) }
+  function notificationIpcAct() { return IslandCore.notificationIpcAct(root,coreEnv) }
   function showVolume() { return IslandCore.showVolume(root,coreEnv) }
   function weatherImperial(raw) { return IslandCore.weatherImperial(root,coreEnv,raw) }
   function refreshWeatherIfShown() { return IslandCore.refreshWeatherIfShown(root,coreEnv) }
@@ -597,11 +686,11 @@ Item { id: root; property var shell: null; property var manifest: null; property
     margins.top: 0; implicitWidth: 720; implicitHeight: 520; color: "transparent"; exclusionMode: ExclusionMode.Ignore; WlrLayershell.layer: WlrLayer.Top; WlrLayershell.namespace: "maestro-island"
     WlrLayershell.keyboardFocus: root.settingsMenuOpen||root.trayMenuOpen||root.wifiPromptOpen||root.launcherOpen||root.terminalOpen||root.confirmOpen?WlrKeyboardFocus.Exclusive:WlrKeyboardFocus.None; mask: Region {
       item: hitZone }
-    Item { id: keyCatcher; anchors.fill: parent; focus: (root.settingsMenuOpen||root.trayMenuOpen)&&!root.wifiPromptOpen&&!root.confirmOpen&&!(root.settingsMenuOpen&&(root.settingsFocus==="clipboard"||root.settingsFocus==="system")); Keys.onPressed: function(event){ if(root.confirmOpen){root.handleConfirmKey(event);return} if(event.key!==Qt.Key_Escape)return;event.accepted=true;if(root.terminalOpen)root.terminalSend({type:"escape"});else if(root.wifiPromptOpen)root.closeWifiPrompt();else if(root.trayMenuOpen){if(root.trayMenuDepth>0)root.leaveTraySubmenu();
+    Item { id: keyCatcher; anchors.fill: parent; focus: (root.settingsMenuOpen||root.trayMenuOpen)&&!root.wifiPromptOpen&&!root.confirmOpen&&!(root.settingsMenuOpen&&(root.settingsFocus==="clipboard"||root.settingsFocus==="system"||root.settingsFocus==="notifications")); Keys.onPressed: function(event){ if(root.confirmOpen){root.handleConfirmKey(event);return} if(event.key!==Qt.Key_Escape)return;event.accepted=true;if(root.terminalOpen)root.terminalSend({type:"escape"});else if(root.wifiPromptOpen)root.closeWifiPrompt();else if(root.trayMenuOpen){if(root.trayMenuDepth>0)root.leaveTraySubmenu();
       else root.closeTrayMenu()}else if(root.settingsContextOpen)root.closeSettingsContext();else root.closeSettingsMenu() } }
     Item { id: hitZone; readonly property bool wide: root.hovered||root.settingsMenuOpen||root.trayMenuOpen||root.forcedOpen||root.launcherOpen||root.terminalOpen||root.confirmOpen
-      readonly property real spanW: root.terminalOpen?root.terminalWidth:root.launcherOpen?root.launcherWidth:root.maxCardW
-      readonly property real spanH: root.terminalOpen?root.terminalHeight:root.launcherOpen?root.launcherHeight:root.settingsMenuOpen&&root.settingsFocus==="system"?root.systemMenuHeight:root.maxCardH; x: wide?(parent.width-spanW)/2-root.hoverMargin:pill.x; y: 0; width: wide?spanW+2*root.hoverMargin:pill.width
+      readonly property real spanW: root.terminalOpen?root.terminalWidth:root.launcherOpen?root.launcherWidth:root.settingsMenuOpen&&root.settingsFocus==="notifications"?root.notifMenuWidth:root.maxCardW
+      readonly property real spanH: root.terminalOpen?root.terminalHeight:root.launcherOpen?root.launcherHeight:root.settingsMenuOpen&&root.settingsFocus==="system"?root.systemMenuHeight:root.settingsMenuOpen&&root.settingsFocus==="notifications"?root.notifMenuHeight:root.maxCardH; x: wide?(parent.width-spanW)/2-root.hoverMargin:pill.x; y: 0; width: wide?spanW+2*root.hoverMargin:pill.width
       height: wide?root.topGap+spanH+root.hoverMargin:pill.y+pill.height; HoverHandler { id: islandHover; Component.onCompleted: parent=win.contentItem; onHoveredChanged: { if(hovered){leaveTimer.stop();root.forcedOpen=false;root.hovered=true}else{leaveTimer.restart()} } } }
     Rectangle { id: pill; anchors.horizontalCenter: parent.horizontalCenter; y: root.tucked?root.tuckedPeek-root.compactH:root.topGap; color: root.surfaceColor; clip: true; width: root.targetW; height: root.targetH
       radius: Math.min(root.targetH/2,28); Behavior on y { NumberAnimation { duration: Style.duration(root.tucked?140:180); easing.type: Easing.OutCubic } }
@@ -642,13 +731,13 @@ Item { id: root; property var shell: null; property var manifest: null; property
           Repeater { model: root.statusItems.filter(function(i){return i.on}); delegate: G { required property var modelData; text: modelData.glyph; color: modelData.urgent?root.urgent:root.dim; anchors.verticalCenter: parent.verticalCenter } } }
         Row { anchors { fill: parent; leftMargin: 18; rightMargin: 14 }
           spacing: 12; opacity: root.takeover==="notif"?1:0; visible: opacity>0; Behavior on opacity { NumberAnimation { duration: Style.duration(130) } }
-          Rectangle { width: 36; height: 36; radius: 10; color: root.chip; anchors.verticalCenter: parent.verticalCenter; T { visible: root.notificationIconSource===""; anchors.centerIn: parent
-              text: root.tAppName?root.tAppName.charAt(0).toUpperCase():"󰂚"; color: root.fg; font.pixelSize: 16; font.bold: true }
-            Image { anchors.centerIn: parent; width: 22; height: 22; source: root.notificationIconSource; sourceSize: Qt.size(44,44); fillMode: Image.PreserveAspectFit; visible: status===Image.Ready; smooth: true } }
+          Rectangle { width: 38; height: 38; radius: 11; color: root.chip; anchors.verticalCenter: parent.verticalCenter; T { visible: takeoverNotifIcon.status!==Image.Ready; anchors.centerIn: parent
+              text: root.tGlyph!==""?root.tGlyph:(root.tAppName?root.tAppName.charAt(0).toUpperCase():"󰂚"); color: root.fg; font.pixelSize: root.tGlyph!==""?19:16; font.bold: true }
+            Image { id: takeoverNotifIcon; anchors.centerIn: parent; width: 24; height: 24; source: root.notificationIconSource; sourceSize: Qt.size(48,48); fillMode: Image.PreserveAspectFit; visible: status===Image.Ready; smooth: true } }
           Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width-(root.notificationActions.length>2?300:root.notificationActions.length===2?246:root.notificationActions.length===1?170:88); spacing: 1; T {
               width: parent.width; text: root.tTitle; elide: Text.ElideRight; color: root.fg; font.pixelSize: 14; font.bold: true }
             T { width: parent.width; text: root.tBody; elide: Text.ElideRight; font.pixelSize: 12 }
-            TapHandler { onTapped: root.invokeNotification(0) } }
+            TapHandler { onTapped: root.activateNewestNotification() } }
           Row { anchors.verticalCenter: parent.verticalCenter; spacing: 6; Repeater { model: root.notificationActions.slice(0,2); delegate: Rectangle {
                 required property var modelData; width: Math.min(76,Math.max(48,actionText.implicitWidth+18)); height: 28; radius: 14; color: notificationActionArea.pressed?Qt.darker(root.accent,1.4):root.accent; T {
                   id: actionText; anchors.centerIn: parent; width: parent.width-12; horizontalAlignment: Text.AlignHCenter; text: modelData.label; elide: Text.ElideRight; color: "#000000"; font.pixelSize: 10; font.bold: true }
@@ -686,8 +775,9 @@ Item { id: root; property var shell: null; property var manifest: null; property
         Lazy { anchors.fill: parent; active: root.card0; source: Qt.resolvedUrl("IslandPageNow.qml"); props: ({island:root}) }
         Lazy { anchors.fill: parent; active: root.card1; source: Qt.resolvedUrl("IslandPageControls.qml"); props: ({island:root}) }
         Lazy { anchors.fill: parent; active: root.card2; source: Qt.resolvedUrl("IslandPageSystem.qml"); props: ({island:root}) }
-        Lazy { anchors.fill: parent; active: root.settingsMenuOpen&&root.settingsFocus!=="clipboard"&&root.settingsFocus!=="system"; source: Qt.resolvedUrl("IslandSettings.qml"); props: ({island:root}) }
+        Lazy { anchors.fill: parent; active: root.settingsMenuOpen&&root.settingsFocus!=="clipboard"&&root.settingsFocus!=="system"&&root.settingsFocus!=="notifications"; source: Qt.resolvedUrl("IslandSettings.qml"); props: ({island:root}) }
         Lazy { anchors.fill: parent; active: root.settingsMenuOpen&&root.settingsFocus==="clipboard"; source: Qt.resolvedUrl("IslandClipboard.qml"); props: ({island:root}) }
+        Lazy { anchors.fill: parent; active: root.settingsMenuOpen&&root.settingsFocus==="notifications"; source: Qt.resolvedUrl("IslandNotifications.qml"); props: ({island:root}) }
         Lazy { anchors.fill: parent; active: root.settingsMenuOpen&&root.settingsFocus==="system"; source: Qt.resolvedUrl("IslandSystem.qml"); props: ({island:root}) }
         Lazy { anchors.fill: parent; active: root.trayMenuOpen; source: Qt.resolvedUrl("IslandTray.qml"); props: ({island:root}) }
         Lazy { anchors.fill: parent; active: root.card3; source: Qt.resolvedUrl("IslandLyrics.qml"); props: ({island:root}) }
