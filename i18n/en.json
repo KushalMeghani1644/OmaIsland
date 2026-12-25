@@ -50,12 +50,9 @@
   "notifications.liveHeader": "ACTIVE",
   "notifications.historyHeader": "HISTORY",
   "notifications.urgent": "Urgent",
+  "notifications.silenced": "silenced",
   "notifications.expand": "Show all",
   "notifications.collapse": "Collapse",
-  "notifications.stackedCount": {
-    "one": "%1 alert",
-    "other": "%1 alerts"
-  },
   "wifi.title": "Wi-Fi",
   "wifi.networks": "NETWORKS",
   "wifi.available": "%1 found",

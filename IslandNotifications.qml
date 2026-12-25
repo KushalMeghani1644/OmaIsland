@@ -39,86 +39,92 @@ Item {
     if (stackCardRegistry[k] === item) delete stackCardRegistry[k]
   }
 
-  function dotColor(index) {
-    if (!root) return "#ffffff"
-    var pick = index % 6
-    if (pick === 0 || pick === 3) return root.accent
-    if (pick === 1 || pick === 4) return Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.90)
-    if (pick === 2) return Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.58)
-    return Qt.rgba(root.urgent.r, root.urgent.g, root.urgent.b, 0.88)
+  function burstClipFor(pt, bh) {
+    if (!notificationList || !burstLayer) return null
+    var listPos = notificationList.mapToItem(burstLayer, 0, 0)
+    var viewTop = listPos.y
+    var viewBottom = listPos.y + notificationList.height
+    if (pt.y + bh <= viewTop + 0.5 || pt.y >= viewBottom - 0.5) return null
+    var top = Math.max(0, viewTop)
+    var bottom = Math.min(burstLayer.height, viewBottom)
+    if (bottom - top < 2) return null
+    return { left: 0, top: top, right: burstLayer.width, bottom: bottom }
   }
 
-  function spawnDissolveSlide(bx, by, bw, bh, rowObj, baseDelay) {
+  function spawnFallbackBurst() {
+    if (!burstLayer || !notificationList || Style.duration(100) <= 0) return
+    var listPos = notificationList.mapToItem(burstLayer, 0, 0)
+    var bw = Math.max(160, notificationList.width - 24)
+    var bh = 86
+    var bx = listPos.x + 12
+    var by = listPos.y + Math.max(8, (notificationList.height - bh) / 2)
+    var clip = burstClipFor({ x: bx, y: by }, bh)
+    if (!clip) return
+    spawnDissolveSlide(bx, by, bw, bh, null, 0, clip)
+  }
+
+  function spawnDissolveSlide(bx, by, bw, bh, rowObj, baseDelay, clipRect) {
     if (!burstLayer || Style.duration(100) <= 0) return
     if (bw <= 0 || bh <= 0) return
-    var topY = Math.max(-6, by)
-    var botY = Math.min(burstLayer.height + 6, by + bh)
-    var visH = botY - topY
-    if (visH <= 8) return
-
-    var sweepDur = Math.max(160, Style.duration(360))
-    var slideDist = bw * 0.36
-    var wipeDist = bw * 0.92
+    var clip = clipRect || burstClipFor({ x: bx, y: by }, bh)
+    if (!clip) return
+    var seed = Math.random() * 100.0 + 1.0
     var rowSummary = rowObj ? String(rowObj.summary || rowObj.app || "") : ""
     var rowBody = rowObj ? String(rowObj.bodyLine || rowObj.body || "") : ""
     var rowApp = rowObj ? String(rowObj.app || "") : ""
+    var rowMetaParts = []
+    if (rowApp !== "") rowMetaParts.push(rowApp)
+    var rowWhen = rowObj ? String(rowObj.closedText || rowObj.timeText || "") : ""
+    if (rowWhen !== "") rowMetaParts.push(rowWhen)
     var rowGlyph = rowObj && rowObj.glyph ? String(rowObj.glyph) : (rowApp !== "" ? rowApp.charAt(0).toUpperCase() : "󰂚")
     var rowIcon = root && rowObj ? root.notificationRowIconSource(rowObj) : ""
+    var rowDeeds = rowObj && rowObj.deeds ? rowObj.deeds : []
+    var rowUrgent = !!(rowObj && Number(rowObj.urgency) === 2)
 
-    ghostComponent.createObject(burstLayer, {
+    dissolveComponent.createObject(burstLayer, {
       startX: bx,
-      y: by,
+      startY: by,
       fullW: bw,
       fullH: bh,
-      slideDist: slideDist,
-      wipeDist: wipeDist,
+      clipL: clip.left,
+      clipT: clip.top,
+      clipR: clip.right,
+      clipB: clip.bottom,
       delay: Math.max(0, Math.round(baseDelay)),
-      dur: sweepDur,
+      dur: Math.max(260, Style.duration(680)),
+      seedVal: seed,
       gSummary: rowSummary,
+      gMeta: rowMetaParts.join(" · "),
       gBody: rowBody,
       gGlyph: rowGlyph,
-      gIcon: rowIcon
+      gIcon: rowIcon,
+      gDeeds: rowDeeds,
+      gUrgent: rowUrgent
     })
+  }
 
-    // Emit dots directly from the moving disintegration seam so they peel off as the card slides right.
-    var cols = 10
-    var rows = bh > 96 ? 5 : 4
-    for (var c = 0; c < cols; c++) {
-      var fracX = c / Math.max(1, cols - 1)
-      var seamX = bx + fracX * slideDist + fracX * wipeDist
-      var emitDelay = Math.max(0, Math.round(baseDelay + fracX * 260))
-      for (var r = 0; r < rows; r++) {
-        var fracY = rows > 1 ? r / (rows - 1) : 0.5
-        var py = topY + 7 + fracY * Math.max(10, visH - 14) + (Math.random() - 0.5) * 10
-        var px = seamX + (Math.random() - 0.5) * 16
-        var sz = 2.8 + Math.random() * 4.2
-        var dx = 64 + Math.random() * 125
-        var dy = (fracY - 0.5) * 26 + (Math.random() - 0.5) * 18
-        var dotDelay = emitDelay + Math.round(Math.random() * 40)
-        var dotDur = Math.max(150, Style.duration(Math.round(340 + Math.random() * 190)))
-        dotComponent.createObject(burstLayer, {
-          x: px - sz / 2,
-          y: py - sz / 2,
-          size: sz,
-          dotFill: dotColor(c + r * 3),
-          dx: dx,
-          dy: dy,
-          delay: dotDelay,
-          dur: dotDur
-        })
-      }
+  function visibleOnBurst(item) {
+    if (!item || !burstLayer) return false
+    var node = item
+    while (node && node !== islandPart) {
+      if (!node.visible || node.opacity < 0.2) return false
+      node = node.parent
     }
+    return node === islandPart
   }
 
   function spawnDeleteBurst(key) {
     if (!burstLayer || Style.duration(100) <= 0) return
     var item = cardRegistry[String(key || "")]
-    if (item && item.visible && item.width > 0 && item.height > 0) {
+    if (item && visibleOnBurst(item) && item.width > 0 && item.height > 0) {
       var pt = item.mapToItem(burstLayer, 0, 0)
-      spawnDissolveSlide(pt.x, pt.y, item.width, item.height, item.row, 0)
-      return
+      var clip = burstClipFor(pt, item.height)
+      if (clip) {
+        spawnDissolveSlide(pt.x, pt.y, item.width, item.height, item.row, 0, clip)
+        return
+      }
     }
-    spawnDissolveSlide(12, Math.max(12, burstLayer.height * 0.25), Math.max(160, burstLayer.width - 24), 86, null, 0)
+    spawnFallbackBurst()
   }
 
   function spawnClearBurst() {
@@ -130,24 +136,25 @@ Item {
       var map = mapList[m]
       for (var k in map) {
         var item = map[k]
-        if (!item || !item.visible || item.opacity < 0.2 || item.width <= 0 || item.height <= 0) continue
+        if (!item || item.live === true || !visibleOnBurst(item) || item.width <= 0 || item.height <= 0) continue
         var pt = item.mapToItem(burstLayer, 0, 0)
-        if (pt.y + item.height < 0 || pt.y > burstLayer.height) continue
+        var clip = burstClipFor(pt, item.height)
+        if (!clip) continue
         var sig = Math.round(pt.y / 8) + ":" + Math.round(pt.x / 8)
         if (seen[sig]) continue
         seen[sig] = true
-        targets.push({ x: pt.x, y: pt.y, w: item.width, h: item.height, row: item.row })
+        targets.push({ x: pt.x, y: pt.y, w: item.width, h: item.height, row: item.row, clip: clip })
       }
     }
     targets.sort(function(a, b) { return a.y - b.y })
     if (targets.length === 0) {
-      spawnDissolveSlide(12, Math.max(12, burstLayer.height * 0.2), Math.max(160, burstLayer.width - 24), 92, null, 0)
+      spawnFallbackBurst()
       return
     }
     var limit = Math.min(targets.length, 4)
     for (var i = 0; i < limit; i++) {
       var t = targets[i]
-      spawnDissolveSlide(t.x, t.y, t.w, t.h, t.row, i * 65)
+      spawnDissolveSlide(t.x, t.y, t.w, t.h, t.row, i * 70, t.clip)
     }
   }
 
@@ -155,154 +162,208 @@ Item {
     target: root
     function onNotificationDeleteBurst(key) { islandPart.spawnDeleteBurst(key) }
     function onNotificationClearBurst() { islandPart.spawnClearBurst() }
-  }
-
-  Component {
-    id: ghostComponent
-    Item {
-      id: ghost
-      property real startX: 0
-      property real fullW: 320
-      property real fullH: 80
-      property real slideDist: 110
-      property real wipeDist: 280
-      property int delay: 0
-      property int dur: 360
-      property string gSummary: ""
-      property string gBody: ""
-      property string gGlyph: "󰂚"
-      property string gIcon: ""
-      property real progress: 0
-
-      x: startX + progress * slideDist + progress * wipeDist
-      width: Math.max(0, fullW - progress * wipeDist)
-      height: fullH
-      clip: true
-      opacity: Math.max(0, 1 - progress * 0.92)
-
-      SequentialAnimation {
-        running: true
-        PauseAnimation { duration: ghost.delay }
-        NumberAnimation {
-          target: ghost
-          property: "progress"
-          from: 0
-          to: 1
-          duration: ghost.dur
-          easing.type: Easing.OutCubic
-        }
-        onFinished: ghost.destroy()
-      }
-
-      Rectangle {
-        x: -ghost.progress * ghost.wipeDist
-        width: ghost.fullW
-        height: ghost.fullH
-        radius: 12
-        color: Qt.tint(root.surfaceColor, Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.06))
-        border.width: 1
-        border.color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.32)
-
-        Row {
-          x: 12
-          y: 12
-          width: parent.width - 24
-          spacing: 10
-          Rectangle {
-            width: 34
-            height: 34
-            radius: 10
-            color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.08)
-            Image {
-              id: ghostIconImg
-              anchors.centerIn: parent
-              width: 22
-              height: 22
-              source: ghost.gIcon
-              sourceSize: Qt.size(44, 44)
-              fillMode: Image.PreserveAspectFit
-              visible: status === Image.Ready
-              smooth: true
-            }
-            G {
-              visible: ghostIconImg.status !== Image.Ready
-              anchors.centerIn: parent
-              text: ghost.gGlyph
-              color: root.fg
-              font.pixelSize: 15
-            }
-          }
-          Column {
-            width: Math.max(0, parent.width - 48)
-            spacing: 3
-            anchors.verticalCenter: parent.verticalCenter
-            T {
-              width: parent.width
-              text: ghost.gSummary
-              color: root.fg
-              font.pixelSize: 12
-              font.bold: true
-              elide: Text.ElideRight
-            }
-            T {
-              width: parent.width
-              visible: text !== ""
-              text: ghost.gBody
-              color: root.fg
-              opacity: 0.72
-              font.pixelSize: 11
-              elide: Text.ElideRight
-            }
-          }
-        }
+    function onConfirmOpenChanged() {
+      if (root.confirmOpen) {
+        hoverExpandTimer.stop()
+        islandPart.pendingHoverKey = ""
       }
     }
   }
 
   Component {
-    id: dotComponent
-    Rectangle {
-      id: dot
-      property real size: 5
-      property color dotFill: "#ffffff"
-      property real dx: 90
-      property real dy: 0
+    id: dissolveComponent
+    Item {
+      id: dissolve
+      property real startX: 0
+      property real startY: 0
+      property real fullW: 400
+      property real fullH: 90
+      property real clipL: 0
+      property real clipT: 0
+      property real clipR: 99999
+      property real clipB: 99999
+      property real padLeft: 10
+      property real padRight: 210
+      property real padTop: 28
+      property real padBottom: 28
       property int delay: 0
-      property int dur: 420
-      width: size
-      height: size
-      radius: size / 2
-      color: dotFill
-      opacity: 0
-      scale: 0.6
-      antialiasing: true
-      SequentialAnimation {
-        running: true
-        PauseAnimation { duration: dot.delay }
-        ParallelAnimation {
-          NumberAnimation { target: dot; property: "x"; to: dot.x + dot.dx; duration: dot.dur; easing.type: Easing.OutCubic }
-          NumberAnimation { target: dot; property: "y"; to: dot.y + dot.dy; duration: dot.dur; easing.type: Easing.OutCubic }
-          SequentialAnimation {
-            NumberAnimation { target: dot; property: "opacity"; to: 0.96; duration: Math.min(70, Math.round(dot.dur * 0.2)); easing.type: Easing.OutCubic }
-            NumberAnimation { target: dot; property: "opacity"; to: 0; duration: Math.max(80, Math.round(dot.dur * 0.8)); easing.type: Easing.InCubic }
+      property int dur: 680
+      property real seedVal: 1.0
+      property string gSummary: ""
+      property string gMeta: ""
+      property string gBody: ""
+      property string gGlyph: "󰂚"
+      property string gIcon: ""
+      property var gDeeds: []
+      property bool gUrgent: false
+      property real uProgress: 0
+
+      x: startX - padLeft
+      y: startY - padTop
+      width: fullW + padLeft + padRight
+      height: fullH + padTop + padBottom
+
+      // Pixel-faithful card snapshot rendered once into a GPU texture
+      Rectangle {
+        id: cardSnapshot
+        x: dissolve.padLeft
+        y: dissolve.padTop
+        width: dissolve.fullW
+        height: dissolve.fullH
+        radius: 12
+        color: Qt.tint(root.surfaceColor, Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.06))
+        border.width: 1
+        border.color: dissolve.gUrgent
+          ? Qt.rgba(root.urgent.r, root.urgent.g, root.urgent.b, 0.45)
+          : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.14)
+
+        Column {
+          x: 12
+          y: 11
+          width: parent.width - 24
+          spacing: 7
+          Item {
+            width: parent.width
+            height: 34
+            Rectangle {
+              width: 34
+              height: 34
+              radius: 10
+              color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.08)
+              anchors.verticalCenter: parent.verticalCenter
+              Image {
+                id: snapIconImg
+                anchors.centerIn: parent
+                width: 22
+                height: 22
+                source: dissolve.gIcon
+                sourceSize: Qt.size(44, 44)
+                fillMode: Image.PreserveAspectFit
+                visible: status === Image.Ready
+                smooth: true
+              }
+              G {
+                visible: snapIconImg.status !== Image.Ready
+                anchors.centerIn: parent
+                text: dissolve.gGlyph
+                color: dissolve.gUrgent ? root.urgent : root.fg
+                font.pixelSize: 15
+              }
+            }
+            Column {
+              anchors { left: parent.left; leftMargin: 44; right: parent.right; verticalCenter: parent.verticalCenter }
+              spacing: 2
+              T {
+                width: parent.width
+                text: dissolve.gSummary
+                elide: Text.ElideRight
+                color: root.fg
+                font.pixelSize: 12
+                font.bold: true
+              }
+              T {
+                width: parent.width
+                visible: text !== ""
+                text: dissolve.gMeta
+                elide: Text.ElideRight
+                color: root.dim
+                font.pixelSize: 10
+              }
+            }
           }
-          SequentialAnimation {
-            NumberAnimation { target: dot; property: "scale"; to: 1.08; duration: Math.min(80, Math.round(dot.dur * 0.22)); easing.type: Easing.OutCubic }
-            NumberAnimation { target: dot; property: "scale"; to: 0.08; duration: Math.max(80, Math.round(dot.dur * 0.78)); easing.type: Easing.OutCubic }
+          T {
+            width: parent.width
+            visible: text !== ""
+            text: dissolve.gBody
+            color: root.fg
+            opacity: 0.82
+            font.pixelSize: 11
+            wrapMode: Text.Wrap
+            maximumLineCount: 3
+            elide: Text.ElideRight
+          }
+          Flow {
+            visible: dissolve.gDeeds && dissolve.gDeeds.length > 0
+            width: parent.width
+            spacing: 6
+            Repeater {
+              model: dissolve.gDeeds ? dissolve.gDeeds : []
+              delegate: Rectangle {
+                required property var modelData
+                width: snapDeedText.implicitWidth + 22
+                height: 26
+                radius: 13
+                color: modelData.kind === "action" || modelData.kind === "code"
+                  ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.84)
+                  : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.06)
+                border.width: modelData.kind === "action" || modelData.kind === "code" ? 0 : 1
+                border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.16)
+                T {
+                  id: snapDeedText
+                  anchors.centerIn: parent
+                  text: String(modelData.label || "")
+                  color: modelData.kind === "action" || modelData.kind === "code" ? "#000000" : root.fg
+                  font.pixelSize: 10
+                  font.bold: modelData.kind === "action" || modelData.kind === "code"
+                }
+              }
+            }
           }
         }
-        onFinished: dot.destroy()
+      }
+
+      ShaderEffectSource {
+        id: cardTex
+        sourceItem: cardSnapshot
+        hideSource: true
+        live: true
+        smooth: true
+        textureSize: Qt.size(Math.max(2, Math.round(dissolve.fullW * 2)), Math.max(2, Math.round(dissolve.fullH * 2)))
+      }
+
+      ShaderEffect {
+        id: dissolveEffect
+        anchors.fill: parent
+        property variant uSource: cardTex
+        property real uProgress: dissolve.uProgress
+        property real uCardW: dissolve.fullW
+        property real uCardH: dissolve.fullH
+        property real uTotalW: dissolve.width
+        property real uTotalH: dissolve.height
+        property real uPadLeft: dissolve.padLeft
+        property real uPadTop: dissolve.padTop
+        property real uClipL: dissolve.clipL - dissolve.x
+        property real uClipT: dissolve.clipT - dissolve.y
+        property real uClipR: dissolve.clipR - dissolve.x
+        property real uClipB: dissolve.clipB - dissolve.y
+        property real uSeed: dissolve.seedVal
+        property color uAccent: root.accent
+        fragmentShader: Qt.resolvedUrl("shaders/notif_dissolve.frag.qsb")
+      }
+
+      SequentialAnimation {
+        running: true
+        PauseAnimation { duration: dissolve.delay }
+        NumberAnimation {
+          target: dissolve
+          property: "uProgress"
+          from: 0
+          to: 1
+          duration: dissolve.dur
+          easing.type: Easing.Linear
+        }
+        onFinished: dissolve.destroy()
       }
     }
   }
 
   Timer {
     id: hoverExpandTimer
-    interval: 160
+    interval: 180
     repeat: false
     onTriggered: {
-      if (islandPart.pendingHoverKey !== "" && root && root.settingsMenuOpen && root.settingsFocus === "notifications") {
-        root.setNotificationHoverGroup(islandPart.pendingHoverKey)
+      if (islandPart.pendingHoverKey !== "" && root && !root.confirmOpen && root.settingsMenuOpen && root.settingsFocus === "notifications") {
+        root.expandNotificationGroup(islandPart.pendingHoverKey)
       }
       islandPart.pendingHoverKey = ""
     }
@@ -361,7 +422,7 @@ Item {
       if (app !== "") parts.push(app)
       var when = card.live ? String(card.row.timeText || "") : String(card.row.closedText || card.row.timeText || "")
       if (when !== "") parts.push(when)
-      if (!card.live && String(card.row.closed_reason || "") === "silenced") parts.push("silenced")
+      if (!card.live && String(card.row.closed_reason || "") === "silenced") parts.push(strings.t("notifications.silenced"))
       return parts.join(" · ")
     }
     signal invokeDeed(int index)
@@ -803,8 +864,9 @@ Item {
 
               HoverHandler {
                 id: groupHover
-                enabled: groupItem.isMulti && !groupItem.isSearching
+                enabled: groupItem.isMulti && !groupItem.isSearching && !root.confirmOpen
                 onHoveredChanged: {
+                  if (root.confirmOpen) return
                   if (hovered) {
                     if (!groupItem.isPinned && !toggleBtnMouse.containsMouse && root.notificationSuppressedHoverGroup !== groupItem.group.key) {
                       islandPart.pendingHoverKey = groupItem.group.key
@@ -815,6 +877,7 @@ Item {
                       hoverExpandTimer.stop()
                       islandPart.pendingHoverKey = ""
                     }
+                    // Only clear suppression on leave; keep expanded stacks open until the user clicks Collapse.
                     root.clearNotificationHoverGroup(groupItem.group.key)
                   }
                 }

@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import "ui"
 Item { id: islandPart; property var island: null; property var root: island; property var strings: root?root.stringsObj:null; property date clockDate: root?root.clockDate:new Date; Item {
     x: 16; y: 14; width: parent.width-32; height: 80; opacity: root.card0&&root.hasMedia?1:0; visible: opacity>0; Behavior on opacity { NumberAnimation {
@@ -41,7 +42,7 @@ Item { id: islandPart; property var island: null; property var root: island; pro
           activeFill: modelData.urgent?Qt.rgba(root.urgent.r,root.urgent.g,root.urgent.b,.25):root.chip; ink: modelData.on?modelData.urgent?root.urgent:root.fg:Qt.rgba(root.dim.r,root.dim.g,root.dim.b,.55)
           onHit: root.pressStatus(modelData.kind) } } }
     Row { anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-      spacing: 4; RoundChip { box: 24; glyph: root.notificationDnd?"󰂛":"󰂚"; tip: strings.t("notifications.title")+(root.notificationLiveCount>0?" · "+strings.tn("notifications.active").arg(root.notificationLiveCount):"")+(root.notificationDnd?" · "+strings.t("notifications.dndOn"):"")
+      spacing: 4; RoundChip { box: 24; glyph: root.notificationDnd?"󰂛":"󰂚"; tip: strings.t("notifications.title")+(root.notificationLiveCount>0?" · "+strings.t("notifications.active").arg(Commons.I18n.formatNumber(root.notificationLiveCount)):"")+(root.notificationDnd?" · "+strings.t("notifications.dndOn"):"")
         active: root.notificationLiveCount>0||root.notificationDnd; activeFill: Qt.rgba(root.accent.r,root.accent.g,root.accent.b,.22)
         ink: root.notificationLiveCount>0||root.notificationDnd?root.accent:root.dim; onHit: root.toggleSettingsMenu("notifications") }
       RoundChip { box: 24; glyph: "󰅌"; tip: strings.t("clipboard.title"); onHit: root.toggleSettingsMenu("clipboard") }

@@ -15,6 +15,8 @@ const Core = vm.runInNewContext(`${source}
   handleNotification,
   finishTakeover,
   dismissNotification,
+  dismissLiveNotification,
+  invokeNotification,
   invokeLiveNotification,
   invokeHistoryNotification,
   notificationRowDeeds,
@@ -28,6 +30,7 @@ const Core = vm.runInNewContext(`${source}
   resetNotificationMenu,
   setNotificationHoverGroup,
   clearNotificationHoverGroup,
+  expandNotificationGroup,
   toggleNotificationGroup,
   setNotificationQuery,
   handleNotificationKey,
@@ -268,6 +271,89 @@ test("Do Not Disturb silences normal alerts but bypasses urgent and code alerts"
   assert.equal(h.root.tTitle, "Your code")
 })
 
+test("a muted replacement removes the previous live entry instead of leaving a ghost", () => {
+  const h = makeHarness()
+  const first = fakeNotification({ id: 11, summary: "First alert" })
+  const second = fakeNotification({ id: 12, summary: "Second alert" })
+  assert.equal(Core.handleNotification(h.root, h.env, first), "ok")
+  assert.equal(Core.handleNotification(h.root, h.env, second), "ok")
+  assert.equal(h.root.notificationLiveCount, 2)
+  const firstKey = h.root.notificationOrder[0]
+  const secondKey = h.root.notificationOrder[1]
+  const firstDeadline = h.root.notificationDeadlines[firstKey]
+  assert.ok(firstDeadline > 0)
+
+  assert.equal(Core.toggleNotificationDnd(h.root, h.env), "on")
+  const mutedFirst = fakeNotification({ id: 11, summary: "Quiet first update" })
+  assert.equal(Core.handleNotification(h.root, h.env, mutedFirst), "silenced")
+  assert.equal(first.tracked, false)
+  assert.equal(mutedFirst.tracked, false)
+  assert.equal(h.root.notificationLiveMap[firstKey], undefined)
+  assert.equal(h.root.notificationOrder.includes(firstKey), false)
+  assert.equal(h.root.notificationDeadlines[firstKey], undefined)
+  assert.equal(h.root.notificationLiveCount, 1)
+  assert.deepEqual(plain(h.root.notificationOrder), [secondKey])
+  assert.equal(h.root.takeover, "notif")
+  assert.equal(h.root.tTitle, "Second alert")
+  assert.equal(h.root.notificationHistory[0].summary, "Quiet first update")
+  assert.equal(h.root.notificationHistory[0].closed_reason, "silenced")
+  assert.equal(h.root.notifExpireTimerRef.running, true)
+
+  const mutedSecond = fakeNotification({ id: 12, summary: "Quiet second update" })
+  assert.equal(Core.handleNotification(h.root, h.env, mutedSecond), "silenced")
+  assert.equal(h.root.notificationLiveCount, 0)
+  assert.deepEqual(plain(h.root.notificationOrder), [])
+  assert.deepEqual(plain(h.root.notificationLiveMap), {})
+  assert.deepEqual(plain(h.root.notificationDeadlines), {})
+  assert.equal(h.root.notifExpireTimerRef.running, false)
+  assert.equal(h.root.takeover, "")
+  assert.deepEqual(plain(h.root.notificationHistory.map(r => r.summary)), ["Quiet second update", "Quiet first update"])
+  h.save()
+  assert.equal(h.root.notifLiveFileRef.text.trim(), "[]")
+})
+
+test("dismissing a live notification through the menu fires its dissolve burst", () => {
+  const h = makeHarness()
+  const live = fakeNotification({ id: 21, summary: "Live alert" })
+  Core.handleNotification(h.root, h.env, live)
+  const key = h.root.notificationOrder[0]
+  const bursts = []
+  h.root.notificationDeleteBurst = id => bursts.push(["delete", id, h.root.notificationLiveCount])
+  assert.equal(Core.dismissLiveNotification(h.root, h.env, key), "ok")
+  assert.deepEqual(bursts, [["delete", key, 1]])
+  assert.equal(h.root.notificationLiveCount, 0)
+  assert.equal(h.root.takeover, "")
+})
+
+test("invokeNotification indexes the combined deeds list like stock invokeAction", () => {
+  const h = makeHarness()
+  let invoked = 0
+  const senderAction = { identifier: "reply", text: "Reply", invoke() { invoked++ } }
+  const n = fakeNotification({
+    id: 31,
+    summary: "Code ready",
+    body: "Use 482913",
+    hints: { "omarchy-actions": JSON.stringify([{ label: "Run script", argv: ["true"] }]) },
+    actions: [{ identifier: "default", text: "Open" }, senderAction]
+  })
+  Core.handleNotification(h.root, h.env, n)
+  const key = h.root.notificationOrder[0]
+  const entry = h.root.notificationLiveMap[key]
+  const deeds = Core.notificationRowDeeds(h.root, h.env, entry.row, entry.actions)
+  assert.deepEqual(plain(deeds.map(d => d.kind)), ["code", "exec", "action"])
+  assert.equal(Core.invokeNotification(h.root, h.env, 0), "ok")
+  assert.deepEqual(plain(h.execs.pop()), ["wl-copy", "482913"])
+  assert.equal(h.root.notificationLiveCount, 1)
+  assert.equal(Core.invokeNotification(h.root, h.env, 1), "ok")
+  assert.deepEqual(plain(h.execs.pop()), ["true"])
+  assert.equal(h.root.notificationLiveCount, 0)
+  assert.equal(h.root.notificationHistory[0].closed_reason, "activated")
+
+  Core.handleNotification(h.root, h.env, fakeNotification({ id: 32, summary: "Action alert", actions: [senderAction] }))
+  assert.equal(Core.invokeNotification(h.root, h.env, 0), "ok")
+  assert.equal(invoked, 1)
+})
+
 test("history clear/delete use the shared confirmation flow", () => {
   const h = makeHarness()
   h.root.settingsMenuOpen = true
@@ -376,6 +462,19 @@ test("group hover expands, collapse suppresses hover until leave, and show all p
   assert.equal(h.root.notificationSuppressedHoverGroup, "")
   Core.setNotificationHoverGroup(h.root, h.env, "app:discord")
   assert.equal(h.root.notificationHoverGroup, "app:discord")
+
+  // Hover-promotion keeps the stack expanded across pointer leaves & confirm dialogs
+  Core.clearNotificationHoverGroup(h.root, h.env, "app:discord")
+  Core.expandNotificationGroup(h.root, h.env, "app:discord")
+  assert.deepEqual(plain(h.root.notificationExpanded), ["app:discord"])
+  // Collapsing sets suppression; expandNotificationGroup respects it and confirmOpen
+  Core.toggleNotificationGroup(h.root, h.env, "app:discord", true)
+  Core.expandNotificationGroup(h.root, h.env, "app:discord")
+  assert.deepEqual(plain(h.root.notificationExpanded), [])
+  Core.clearNotificationHoverGroup(h.root, h.env, "app:discord")
+  h.root.confirmOpen = true
+  Core.expandNotificationGroup(h.root, h.env, "app:discord")
+  assert.deepEqual(plain(h.root.notificationExpanded), [])
 })
 
 test("opening notifications from an expanded card folds back through compact pill", () => {
@@ -392,8 +491,20 @@ test("opening notifications from an expanded card folds back through compact pil
   h.root.leaveTimerRef = { stop() {} }
   h.root.peekTimerRef = { stop() {} }
   h.root.settingsMenuSwitchTimerRef = { restart() { restarted++ }, stop() {} }
+  let ended = 0
+  h.root.takeover = "notif"
+  h.root.endTakeover = () => { ended++; h.root.takeover = "" }
   Core.toggleSettingsMenu(h.root, h.env, "notifications")
+  assert.equal(ended, 1)
+  assert.equal(h.root.takeover, "")
   assert.equal(h.root.menuSwitching, true)
   assert.equal(h.root.pendingSettingsFocus, "notifications")
   assert.equal(restarted, 1)
+
+  // A second switch while the fold transition is already running still ends the takeover.
+  h.root.takeover = "notif"
+  Core.toggleSettingsMenu(h.root, h.env, "notifications")
+  assert.equal(ended, 2)
+  assert.equal(h.root.takeover, "")
+  assert.equal(restarted, 2)
 })

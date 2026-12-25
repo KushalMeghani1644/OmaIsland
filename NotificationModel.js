@@ -528,19 +528,21 @@ function persistable(row, limit) {
 function closedEntry(row, reason, now) {
   var out = persistable(row, HISTORY_ROW_CHARS)
   out.closed_ts = typeof now === "number" && isFinite(now) ? now : Date.now() / 1000
-  out.closed_reason = /^[a-z]{1,32}$/.test(String(reason)) ? String(reason) : ""
+  out.closed_reason = typeof reason === "string" && /^[a-z]{1,32}$/.test(reason) ? reason : ""
   return out
 }
 
 function retain(entries, now) {
   var cutoff = now - RETENTION_HOURS * 3600, out = []
-  for (var i = 0; i < entries.length && out.length < HISTORY_LIMIT; i++)
-    if (Number(entries[i].closed_ts) > cutoff) out.push(entries[i])
+  for (var i = 0; i < (entries || []).length && out.length < HISTORY_LIMIT; i++) {
+    var entry = entries[i]
+    if (entry && Number(entry.closed_ts) > cutoff) out.push(entry)
+  }
   return out
 }
 
 function addHistory(entries, entry, now) {
-  if (!entry || !entry.key) return retain([entry].concat(entries), now)
+  if (!entry || !entry.key) return retain(entries, now)
   var winner = entry
   var winnerTs = Number(entry.ts) || 0
   var rest = []

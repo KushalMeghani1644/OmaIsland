@@ -285,7 +285,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
     function dismissOne(): string { return root.dismissNotification() }
     function dismissAll(): string { root.clearAllLiveNotifications("dismissed"); return "ok" }
     function invokeLast(): string { return root.activateNewestNotification() }
-    function invokeAction(n: int): string { return root.invokeNotification((Number(n)||1)-1) }
+    function invokeAction(n: int): string { return root.invokeNotification(Number(n) - 1) }
     function keyboard(): string { if(root.settingsMenuOpen&&root.settingsFocus==="notifications"){ root.closeSettingsMenu(); return "off" } root.openNotificationsMenu(); return "on" }
     function showHistory(): string { root.openNotificationsMenu(); return "ok" }
     function dismiss(summary: string): string { return root.dismissNotificationsBySummary(String(summary||""))>0?"ok":"none" }
@@ -517,6 +517,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
   function setNotificationQuery(value) { return IslandCore.setNotificationQuery(root,coreEnv,value) }
   function setNotificationHoverGroup(key) { return IslandCore.setNotificationHoverGroup(root,coreEnv,key) }
   function clearNotificationHoverGroup(key) { return IslandCore.clearNotificationHoverGroup(root,coreEnv,key) }
+  function expandNotificationGroup(key) { return IslandCore.expandNotificationGroup(root,coreEnv,key) }
   function toggleNotificationGroup(key, currentlyExpanded) { return IslandCore.toggleNotificationGroup(root,coreEnv,key,currentlyExpanded) }
   function handleNotificationKey(event) { return IslandCore.handleNotificationKey(root,coreEnv,event) }
   function setNotificationDnd(value) { return IslandCore.setNotificationDnd(root,coreEnv,value===true||value==="on"||value==="1"||value==="true"||value==="yes") }

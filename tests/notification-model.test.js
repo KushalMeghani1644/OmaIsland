@@ -167,6 +167,25 @@ test("parses the legacy Omarchy history format and preserves codes/links", () =>
   assert.equal(repaired[0].summary, "Your verification code")
 })
 
+test("missing or invalid close reasons normalise to an empty string", () => {
+  const now = 1_800_000_000
+  const base = { key: "r1", app: "Signal", summary: "Hi", ts: now - 10, closed_ts: now - 5 }
+  const parsed = M.parseHistory(JSON.stringify([
+    base,
+    Object.assign({}, base, { key: "r2", closed_reason: null }),
+    Object.assign({}, base, { key: "r3", closed_reason: 42 }),
+    Object.assign({}, base, { key: "r4", closed_reason: "Dismissed" }),
+    Object.assign({}, base, { key: "r5", closed_reason: "activated" })
+  ]))
+  assert.deepEqual(parsed.map(e => e.closed_reason), ["", "", "", "", "activated"])
+  const row = M.normalise({ key: "r6", app: "Signal", summary: "Hi" })
+  assert.equal(M.closedEntry(row, undefined, now).closed_reason, "")
+  assert.equal(M.closedEntry(row, null, now).closed_reason, "")
+  assert.equal(M.closedEntry(row, "dismissed", now).closed_reason, "dismissed")
+  assert.deepEqual(M.addHistory([null, base], null, now).map(e => e.key), ["r1"])
+  assert.equal(M.retain([null, base], now).length, 1)
+})
+
 test("history add merges by key, retains 24h and limits count", () => {
   const now = 1_000_000
   const entries = [
