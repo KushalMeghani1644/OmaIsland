@@ -444,7 +444,42 @@ Item { id: root; property var shell: null; property var manifest: null; property
   property string tipText: ""; property string tipPending: ""; property var tipItem: null; property real tipCx: 0; Timer { id: tipTimer; interval: 280; onTriggered: { if(!root.tipItem)return;root.tipCx=root.tipItem.mapToItem(win.contentItem,root.tipItem.width/2,0).x;root.tipText=root.tipPending } }
   onPageChanged: { tipItem=null;tipText="" }
   onTakeoverChanged: { tipItem=null;tipText="" }
-  readonly property real compactW: (hasMedia?222:132)+activeCount*20+(terminalBackgroundAlive&&!terminalOpen?22:0); readonly property real compactH: 32; readonly property real topGap: 4; readonly property real maxCardW: 460
+  FontMetrics { id: pillBaseMetrics; font.family: Style.font.family; font.pixelSize: 13; font.bold: true }
+  FontMetrics { id: pillBodyMetrics; font.family: Style.font.family; font.pixelSize: 12 }
+  FontMetrics { id: pillTitleMetrics; font.family: Style.font.family; font.pixelSize: 14; font.bold: true }
+  FontMetrics { id: pillActionMetrics; font.family: Style.font.family; font.pixelSize: 10; font.bold: true }
+  FontMetrics { id: pillGlyphMetrics; font.family: Style.font.family; font.pixelSize: 13 }
+  FontMetrics { id: pillBadgeGlyphMetrics; font.family: Style.font.family; font.pixelSize: 18 }
+  FontMetrics { id: pillWorkspaceMetrics; font.family: Style.font.family; font.pixelSize: 22; font.bold: true }
+  FontMetrics { id: pillCapsMetrics; font.family: Style.font.family; font.pixelSize: 15; font.bold: true }
+  FontMetrics { id: pillPowerPctMetrics; font.family: Style.font.family; font.pixelSize: 21; font.bold: true }
+  FontMetrics { id: pillPowerSubMetrics; font.family: Style.font.family; font.pixelSize: 11 }
+  readonly property string pillFontStamp: Style.font.family
+  function pillTextWidth(role,text) {
+    if(pillFontStamp===null)return 0
+    var value=text===undefined||text===null?"":String(text)
+    if(role==="base")return pillBaseMetrics.advanceWidth(value)
+    if(role==="body")return pillBodyMetrics.advanceWidth(value)
+    if(role==="title")return pillTitleMetrics.advanceWidth(value)
+    if(role==="action")return pillActionMetrics.advanceWidth(value)
+    if(role==="glyph")return pillGlyphMetrics.advanceWidth(value)
+    if(role==="badgeGlyph")return pillBadgeGlyphMetrics.advanceWidth(value)
+    if(role==="workspace")return pillWorkspaceMetrics.advanceWidth(value)
+    if(role==="caps")return pillCapsMetrics.advanceWidth(value)
+    if(role==="powerPct")return pillPowerPctMetrics.advanceWidth(value)
+    if(role==="powerSub")return pillPowerSubMetrics.advanceWidth(value)
+    return 0
+  }
+  function notificationActionWidth(label) { return IslandCore.pillActionWidth(pillTextWidth,label) }
+  readonly property string powerTakeoverTitle: takeover==="charging"?chargeTitle:strings.t("battery.onBattery")
+  readonly property var notificationLayout: IslandCore.pillNotificationLayout(pillTextWidth,notificationActions,tTitle,tBody)
+  readonly property var volumeLayout: IslandCore.pillVolumeLayout(pillTextWidth,tTitle)
+  readonly property var powerLayout: IslandCore.pillPowerLayout(pillTextWidth,Math.round(batteryFraction*100)+"%",powerTakeoverTitle,powerSubtitle)
+  readonly property var badgeLayout: IslandCore.pillBadgeLayout(pillTextWidth,takeover,tTitle,tIcon)
+  readonly property real compactW: IslandCore.pillCompactLayout(pillTextWidth,{hasMedia:root.hasMedia,clockText:Qt.formatTime(root.clockDate,"h:mm AP"),mediaTitle:root.hasMedia?String(root.player.trackTitle||""):"",
+    terminalChip:root.terminalBackgroundAlive&&!root.terminalOpen,privacyGlyphs:root.privacyItems.filter(function(i){return i.on}).map(function(i){return i.glyph}),
+    statusGlyphs:root.statusItems.filter(function(i){return i.on}).map(function(i){return i.glyph})}).width
+  readonly property real compactH: 32; readonly property real topGap: 4; readonly property real maxCardW: 460
   readonly property real maxCardH: 246; readonly property real systemMenuHeight: 380; readonly property real notifMenuWidth: 540; readonly property real notifMenuHeight: 440; readonly property bool autoHide: !(settings&&settings.autoHide===false); readonly property real tuckedPeek: 3; readonly property real hoverMargin: 24; readonly property bool desktopEmpty: { var ws=Hyprland.focusedWorkspace;return!(ws&&ws.toplevels&&ws.toplevels.values.length>0) }
   readonly property bool panelOpen: { var list=Quickshell.windows?Quickshell.windows.values:[];for(var i=0;i<list.length;i++){var w=list[i];if(!w||w.open!==true)continue;var owner=w.owner;var id=owner?String(owner.moduleName||""):"";
   if(id==="")continue;for(var j=0;j<panelCatalog.length;j++)if(sameWidget(id,panelCatalog[j].id))return true;for(var k=0;k<barWidgets.length;k++)if(sameWidget(id,barWidgets[k].id))return true}
@@ -453,8 +488,8 @@ Item { id: root; property var shell: null; property var manifest: null; property
   readonly property string screenshotDir: { var env=Quickshell.env("OMARCHY_SCREENSHOT_DIR");return env!==undefined&&env!==null&&String(env)!==""?String(env):Quickshell.env("HOME")+"/Pictures/Screenshots" }
   property string lastShot: ""; property bool shotBaseline: false; Process { id: shotProc; command: ["sh","-c",'ls -t1 "$1" 2>/dev/null | head -1',"sh",root.screenshotDir]; stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.noteShot(text.trim()) } }
   FileView { path: root.screenshotDir+"/"; watchChanges: true; printErrors: false; onFileChanged: { if(!shotProc.running)shotProc.running=true } }
-  readonly property real targetW: { if(menuSwitching)return compactW;if(terminalOpen)return terminalWidth;if(launcherOpen)return launcherWidth;if(trayMenuOpen)return maxCardW;if(settingsMenuOpen&&settingsFocus==="notifications")return notifMenuWidth;if(takeover==="notif")return notificationActions.length>1?540:notificationActions.length>0?480:440;
-  if(takeover==="volume"||takeover==="brightness")return 260;if(takeover==="charging"||takeover==="unplugged")return 284;if(takeover==="workspace")return 130;if(takeover==="caps")return 200;
+  readonly property real targetW: { if(menuSwitching)return compactW;if(terminalOpen)return terminalWidth;if(launcherOpen)return launcherWidth;if(trayMenuOpen)return maxCardW;if(settingsMenuOpen&&settingsFocus==="notifications")return notifMenuWidth;if(takeover==="notif")return notificationLayout.width;
+  if(takeover==="volume"||takeover==="brightness")return volumeLayout.width;if(takeover==="charging"||takeover==="unplugged")return powerLayout.width;if(takeover==="workspace"||takeover==="caps")return badgeLayout.width;
   if(expanded)return maxCardW;return compactW }
   readonly property real targetH: { if(menuSwitching)return compactH;if(terminalOpen)return terminalHeight;if(launcherOpen)return launcherHeight;if(trayMenuOpen){var rows=trayMenuRows();var content=0;for(var i=0;i<rows.length;
   i++)content+=rows[i].isSeparator?9:28;return Math.max(132,Math.min(maxCardH,62+content+4))}if(takeover==="notif")return 68;if(takeover==="volume"||takeover==="brightness")return 48;
@@ -721,7 +756,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
                 SequentialAnimation on height { running: root.playing&&view.idle; loops: Animation.Infinite; NumberAnimation { to: 14; duration: modelData; easing.type: Easing.InOutSine }
                   NumberAnimation { to: 3; duration: modelData*.9; easing.type: Easing.InOutSine } } } } }
           T { text: Qt.formatTime(clock.date,"h:mm AP"); color: root.fg; font: pill.baseFont; anchors.verticalCenter: parent.verticalCenter }
-          T { visible: root.hasMedia; width: 90; text: root.hasMedia?root.player.trackTitle:""; elide: Text.ElideRight; anchors.verticalCenter: parent.verticalCenter }
+          T { visible: root.hasMedia; width: Math.min(90,Math.ceil(root.pillTextWidth("body",text))); text: root.hasMedia?root.player.trackTitle:""; elide: Text.ElideRight; anchors.verticalCenter: parent.verticalCenter }
           Item { id: terminalBackgroundChip; visible: root.terminalBackgroundAlive&&!root.terminalOpen; width: visible?18:0; height: 18; anchors.verticalCenter: parent.verticalCenter; Rectangle {
               anchors.fill: parent; radius: 6; color: root.terminalBackgroundRunning?Qt.rgba(root.accent.r,root.accent.g,root.accent.b,.16):Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.06) }
             G { id: terminalBackgroundGlyph; anchors.centerIn: parent; text: ""; color: root.terminalBackgroundRunning?root.accent:root.dim; opacity: root.terminalBackgroundRunning?1:.55; font.pixelSize: 14
@@ -737,12 +772,12 @@ Item { id: root; property var shell: null; property var manifest: null; property
           Rectangle { width: 38; height: 38; radius: 11; color: root.chip; anchors.verticalCenter: parent.verticalCenter; T { visible: takeoverNotifIcon.status!==Image.Ready; anchors.centerIn: parent
               text: root.tGlyph!==""?root.tGlyph:(root.tAppName?root.tAppName.charAt(0).toUpperCase():"󰂚"); color: root.fg; font.pixelSize: root.tGlyph!==""?19:16; font.bold: true }
             Image { id: takeoverNotifIcon; anchors.centerIn: parent; width: 24; height: 24; source: root.notificationIconSource; sourceSize: Qt.size(48,48); fillMode: Image.PreserveAspectFit; visible: status===Image.Ready; smooth: true } }
-          Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width-(root.notificationActions.length>2?300:root.notificationActions.length===2?246:root.notificationActions.length===1?170:88); spacing: 1; T {
+          Column { anchors.verticalCenter: parent.verticalCenter; width: root.notificationLayout.columnWidth; spacing: 1; T {
               width: parent.width; text: root.tTitle; elide: Text.ElideRight; color: root.fg; font.pixelSize: 14; font.bold: true }
             T { width: parent.width; text: root.tBody; elide: Text.ElideRight; font.pixelSize: 12 }
             TapHandler { onTapped: root.activateNewestNotification() } }
-          Row { anchors.verticalCenter: parent.verticalCenter; spacing: 6; Repeater { model: root.notificationActions.slice(0,2); delegate: Rectangle {
-                required property var modelData; width: Math.min(76,Math.max(48,actionText.implicitWidth+18)); height: 28; radius: 14; color: notificationActionArea.pressed?Qt.darker(root.accent,1.4):root.accent; T {
+          Row { anchors.verticalCenter: parent.verticalCenter; spacing: 6; visible: root.notificationActions.length>0; Repeater { model: root.notificationActions.slice(0,2); delegate: Rectangle {
+                required property var modelData; width: root.notificationActionWidth(modelData.label); height: 28; radius: 14; color: notificationActionArea.pressed?Qt.darker(root.accent,1.4):root.accent; T {
                   id: actionText; anchors.centerIn: parent; width: parent.width-12; horizontalAlignment: Text.AlignHCenter; text: modelData.label; elide: Text.ElideRight; color: "#000000"; font.pixelSize: 10; font.bold: true }
                 MouseArea { id: notificationActionArea; anchors.fill: parent; onClicked: root.invokeNotification(modelData.index) } } }
             Rectangle { visible: root.notificationActions.length>2; width: 48; height: 28; radius: 14; color: moreActionsArea.pressed?root.chip:"transparent"; border.width: 1; border.color: root.dim; T {
@@ -753,13 +788,13 @@ Item { id: root; property var shell: null; property var manifest: null; property
           spacing: 12; opacity: root.takeover==="volume"||root.takeover==="brightness"?1:0; visible: opacity>0; Behavior on opacity { NumberAnimation {
               duration: Style.duration(120) } }
           G { width: 24; anchors.verticalCenter: parent.verticalCenter; text: root.tIcon; font.pixelSize: 20 }
-          Rectangle { width: parent.width-24-48-24; height: 6; radius: 3; anchors.verticalCenter: parent.verticalCenter; color: root.chip; Rectangle { height: parent.height; radius: 3; color: root.fg; width: parent.width*root.tValue
+          Rectangle { width: root.volumeLayout.sliderWidth; height: 6; radius: 3; anchors.verticalCenter: parent.verticalCenter; color: root.chip; Rectangle { height: parent.height; radius: 3; color: root.fg; width: parent.width*root.tValue
               Behavior on width { NumberAnimation { duration: Style.duration(100); easing.type: Easing.OutCubic } } } }
-          T { width: 48; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight; text: root.tTitle; color: root.fg; font: pill.baseFont } }
+          T { width: root.volumeLayout.valueWidth; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight; text: root.tTitle; color: root.fg; font: pill.baseFont } }
         Row { anchors.centerIn: parent; spacing: 10; opacity: root.takeover==="workspace"||root.takeover==="caps"?1:0; visible: opacity>0; Behavior on opacity { NumberAnimation {
               duration: Style.duration(100) } }
-          G { text: root.tIcon; color: root.takeover==="caps"?root.accent:root.dim; font.pixelSize: 18; anchors.verticalCenter: parent.verticalCenter }
-          T { text: root.tTitle; color: root.fg; font.pixelSize: root.takeover==="caps"?15:22; font.bold: true; anchors.verticalCenter: parent.verticalCenter } }
+          G { width: root.badgeLayout.glyphWidth; text: root.tIcon; color: root.takeover==="caps"?root.accent:root.dim; font.pixelSize: 18; anchors.verticalCenter: parent.verticalCenter }
+          T { width: root.badgeLayout.titleWidth; text: root.tTitle; elide: Text.ElideRight; color: root.fg; font.pixelSize: root.takeover==="caps"?15:22; font.bold: true; anchors.verticalCenter: parent.verticalCenter } }
         Item { anchors.fill: parent; opacity: root.takeover==="charging"||root.takeover==="unplugged"?1:0; visible: opacity>0; Behavior on opacity { NumberAnimation {
               duration: Style.duration(120) } }
           Row { anchors.centerIn: parent; spacing: 12; scale: root.takeover==="charging"?1:.94; Behavior on scale { SpringAnimation { spring: 4.8; damping: .5; epsilon: .01 } }
@@ -772,9 +807,9 @@ Item { id: root; property var shell: null; property var manifest: null; property
                 ctx.strokeStyle=Qt.rgba(levelColor.r,levelColor.g,levelColor.b,.18);ctx.stroke();if(level>.001){ctx.beginPath();var start=-Math.PI/2;ctx.arc(cx,cy,r,start,start+Math.PI*2*level);ctx.strokeStyle=levelColor;
                 ctx.stroke()} } }
               G { anchors.centerIn: parent; text: root.takeover==="charging"?"":root.batteryGlyph; color: root.batteryLevelColor; font.pixelSize: root.takeover==="charging"?18:19; scale: root.takeover==="charging"?root.chargePop:1 } }
-            T { anchors.verticalCenter: parent.verticalCenter; text: Math.round(root.batteryFraction*100)+"%"; color: root.batteryLevelColor; font.pixelSize: 21; font.bold: true }
-            Column { anchors.verticalCenter: parent.verticalCenter; spacing: 1; T { text: root.takeover==="charging"?root.chargeTitle:strings.t("battery.onBattery"); color: root.fg; font.pixelSize: 14; font.bold: true }
-              T { visible: text!==""; text: root.powerSubtitle; font.pixelSize: 11 } } } }
+            T { width: root.powerLayout.pctWidth; anchors.verticalCenter: parent.verticalCenter; text: Math.round(root.batteryFraction*100)+"%"; color: root.batteryLevelColor; font.pixelSize: 21; font.bold: true }
+            Column { anchors.verticalCenter: parent.verticalCenter; width: root.powerLayout.columnWidth; spacing: 1; T { width: parent.width; text: root.powerTakeoverTitle; elide: Text.ElideRight; color: root.fg; font.pixelSize: 14; font.bold: true }
+              T { width: parent.width; visible: text!==""; text: root.powerSubtitle; elide: Text.ElideRight; font.pixelSize: 11 } } } }
         Lazy { anchors.fill: parent; active: root.card0; source: Qt.resolvedUrl("IslandPageNow.qml"); props: ({island:root}) }
         Lazy { anchors.fill: parent; active: root.card1; source: Qt.resolvedUrl("IslandPageControls.qml"); props: ({island:root}) }
         Lazy { anchors.fill: parent; active: root.card2; source: Qt.resolvedUrl("IslandPageSystem.qml"); props: ({island:root}) }

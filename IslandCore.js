@@ -462,3 +462,61 @@ function setNotificationDnd(root,env,value){var on=!!value;root.notificationDnd=
 function toggleNotificationDnd(root,env,value){if(value===undefined||value===null)return setNotificationDnd(root,env,!root.notificationDnd);var v=typeof value==="string"?!(value==="false"||value==="0"||value==="off"||value===""):!!value;return setNotificationDnd(root,env,v)}
 function notificationProbe(root,env){var screens=env.Quickshell&&env.Quickshell.screens?env.Quickshell.screens:[];var names=[];for(var i=0;i<screens.length;i++)names.push(String(screens[i].name||""));var focused=(env.Hyprland&&env.Hyprland.focusedMonitor&&env.Hyprland.focusedMonitor.name)?String(env.Hyprland.focusedMonitor.name):(names[0]||"");var showing=root.takeover==="notif";var surfaces=[];for(var j=0;j<names.length;j++)surfaces.push({display:names[j],mapped:true,stepAside:false,showing:showing});return JSON.stringify({toasts:root.notificationLiveCount||0,doNotDisturb:root.notificationDnd===true,expanded:showing,keyboardMode:root.settingsMenuOpen&&root.settingsFocus==="notifications",keyboardKey:"",displays:names,focusedDisplay:focused,targetDisplay:focused,notificationDisplays:names,surfaces:surfaces})}
 function notificationIpcAct(root,env){var entry=notificationNewestEntry(root);if(!entry)return "none";var deeds=notificationRowDeeds(root,env,entry.row,entry.actions||[]);var click=notificationClickable(entry);if(deeds.length+(click?1:0)>1){openNotificationsMenu(root,env);return "ok"}if(click){activateLiveNotification(root,env,entry.key);return "ok"}if(deeds.length>0){invokeLiveNotification(root,env,entry.key,0);return "ok"}closeNotificationEntry(root,env,entry.key,"dismissed");return "ok"}
+
+// ---------------------------------------------------------------- pill sizing
+// Every pill state sizes to the content it is actually showing. The QML layer
+// supplies a measure(role, text) callback backed by FontMetrics, so these
+// helpers stay deterministic and testable without a running shell.
+function pillTextWidth(measure,role,text){var value=text===undefined||text===null?"":String(text);var width=typeof measure==="function"?Number(measure(role,value)):0;return isFinite(width)&&width>0?width:0}
+function pillActionWidth(measure,label){return Math.min(76,Math.max(48,Math.ceil(pillTextWidth(measure,"action",label))+18))}
+function pillNotificationLayout(measure,actions,title,body){
+var list=Array.isArray(actions)?actions:[];
+var shown=Math.min(list.length,2),actionWidths=[],actionRowWidth=0;
+for(var i=0;i<shown;i++){var w=pillActionWidth(measure,list[i]&&list[i].label);actionWidths.push(w);actionRowWidth+=w}
+if(shown>1)actionRowWidth+=6*(shown-1);
+if(list.length>2)actionRowWidth+=(shown>0?6:0)+48;
+var hasActions=actionRowWidth>0;
+var padL=18,padR=14,icon=38,close=28,gap=12;
+var fixed=padL+padR+icon+close+gap*2+(hasActions?gap+actionRowWidth:0);
+var maxColumn=Math.max(40,540-fixed);
+var textWidth=Math.max(pillTextWidth(measure,"title",title),pillTextWidth(measure,"body",body));
+var columnWidth=Math.min(maxColumn,Math.ceil(textWidth));
+return{width:fixed+columnWidth,columnWidth:columnWidth,actionWidths:actionWidths,actionRowWidth:actionRowWidth,hasActions:hasActions};
+}
+function pillVolumeLayout(measure,title){
+var valueWidth=Math.max(1,Math.ceil(pillTextWidth(measure,"base",title)));
+var pad=20,glyph=24,slider=124,gap=12;
+return{width:pad*2+glyph+gap+slider+gap+valueWidth,valueWidth:valueWidth,sliderWidth:slider};
+}
+function pillPowerLayout(measure,percent,title,subtitle){
+var pctWidth=Math.max(1,Math.ceil(pillTextWidth(measure,"powerPct",percent)));
+var titleWidth=pillTextWidth(measure,"title",title);
+var subText=subtitle===undefined||subtitle===null?"":String(subtitle);
+var subWidth=subText!==""?pillTextWidth(measure,"powerSub",subText):0;
+var columnWidth=Math.min(200,Math.ceil(Math.max(titleWidth,subWidth)));
+var pad=24,ring=42,gap=12;
+return{width:pad*2+ring+gap+pctWidth+gap+columnWidth,pctWidth:pctWidth,columnWidth:columnWidth};
+}
+function pillBadgeLayout(measure,kind,title,glyph){
+var workspace=kind==="workspace";
+var glyphWidth=Math.ceil(pillTextWidth(measure,"badgeGlyph",glyph));
+var measuredTitle=Math.ceil(pillTextWidth(measure,workspace?"workspace":"caps",title));
+var titleWidth=Math.min(workspace?260:240,measuredTitle);
+var pad=20,gap=10;
+return{width:pad*2+glyphWidth+gap+titleWidth,titleWidth:titleWidth,glyphWidth:glyphWidth};
+}
+function pillCompactLayout(measure,options){
+var o=options||({});
+var widths=[],spacing=10,padding=18;
+if(o.hasMedia===true){widths.push(16);widths.push(pillTextWidth(measure,"base",o.clockText));widths.push(Math.min(90,Math.ceil(pillTextWidth(measure,"body",o.mediaTitle))))}
+else widths.push(pillTextWidth(measure,"base",o.clockText));
+if(o.terminalChip===true)widths.push(18);
+var privacy=Array.isArray(o.privacyGlyphs)?o.privacyGlyphs:[];
+for(var i=0;i<privacy.length;i++)widths.push(pillTextWidth(measure,"glyph",privacy[i]));
+var status=Array.isArray(o.statusGlyphs)?o.statusGlyphs:[];
+for(var j=0;j<status.length;j++)widths.push(pillTextWidth(measure,"glyph",status[j]));
+var total=padding*2;
+for(var k=0;k<widths.length;k++)total+=widths[k];
+if(widths.length>1)total+=spacing*(widths.length-1);
+return{width:Math.ceil(total),contentWidth:Math.ceil(total-padding*2)};
+}
