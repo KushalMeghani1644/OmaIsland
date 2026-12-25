@@ -12,7 +12,8 @@ const Core = vm.runInNewContext(`${source}
   pillVolumeLayout,
   pillPowerLayout,
   pillBadgeLayout,
-  pillCompactLayout
+  pillCompactLayout,
+  pillControlsHeight
 })`, { console })
 
 const roleWidths = {
@@ -124,4 +125,26 @@ test("compact pill width measures the clock, media title, terminal chip and stat
   })
   assert.equal(withExtras.contentWidth, 8 * 8 + 18 + 10 * 3 + 10 * 4)
   assert.equal(withExtras.width, withExtras.contentWidth + 18 * 2)
+})
+
+test("controls card height follows its visible sliders, footer chips, widget rows and tray row", () => {
+  const live = Core.pillControlsHeight({ hasSource: true, brightness: true, footerCount: 0, widgetCount: 4, tray: false })
+  // 3 sliders + 1 row of widget chips, 3 gaps, plus top/dots chrome.
+  assert.equal(live, 30 * 3 + 26 + 6 * 3 + (14 + 12 + 5 + 7))
+
+  const withoutMic = Core.pillControlsHeight({ hasSource: false, brightness: true, footerCount: 0, widgetCount: 4, tray: false })
+  assert.equal(withoutMic, 30 * 2 + 26 + 6 * 2 + 38)
+  assert.ok(withoutMic < live)
+
+  const oneRow = Core.pillControlsHeight({ hasSource: false, brightness: false, footerCount: 0, widgetCount: 12, tray: false })
+  const twoRows = Core.pillControlsHeight({ hasSource: false, brightness: false, footerCount: 0, widgetCount: 13, tray: false })
+  assert.equal(oneRow, 30 + 26 + 6 + 38)
+  assert.equal(twoRows, 30 + (26 * 2 + 8) + 6 + 38)
+
+  const full = Core.pillControlsHeight({ hasSource: true, brightness: true, footerCount: 1, widgetCount: 13, tray: true })
+  assert.equal(full, 30 * 3 + 26 + (26 * 2 + 8) + 28 + 6 * 5 + 38)
+  assert.equal(full, 272)
+
+  assert.equal(Core.pillControlsHeight(), 68)
+  assert.doesNotThrow(() => Core.pillControlsHeight(null))
 })

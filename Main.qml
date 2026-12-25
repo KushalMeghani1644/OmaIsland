@@ -378,7 +378,6 @@ Item { id: root; property var shell: null; property var manifest: null; property
   readonly property var barWidgetGlyphs: ({"omarchy.weather":"󰖐","omarchy.elsewhen":"󰥔","omarchy.mv7plus":"󰍬","omarchy.system-update":"󰚰","omarchy.keyboard-layout":"󰌌","kushal.pomodoro":"󰔛","devinblack001.sysinfo":"󰍛","crmne.lyrics":"󰍰","lutfi.glass":"󰾆","kushal.nightlight-schedule":"󰔎"})
   Process { id: barWidgetsProc; command: [root.barWidgetScript,"list"]; stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.applyBarWidgets(text) } }
   property int barWidgetTries: 0; Timer { interval: 1500; running: root.barWidgetTries<3; repeat: true; onTriggered: { root.barWidgetTries++;root.refreshBarWidgets() } }
-  readonly property int barWidgetRowHeight: { if(barWidgets.length===0)return 0;var rows=Math.ceil(barWidgets.length/12);return 6+rows*26+(rows-1)*8 }
   Timer { id: panelFold; interval: 600; onTriggered: root.hovered=false }
   onPanelOpenChanged: { if(panelOpen&&panelFold.running){panelFold.stop();hovered=false} }
   readonly property var settingsContextActions: { var row=settingsContextRow;if(!row)return[];var out=[];if(settingsContextKind==="wifi"){out.push({id:"toggle",label:row.connected?strings.t("wifi.disconnect"):strings.t("wifi.connect")}
@@ -480,7 +479,9 @@ Item { id: root; property var shell: null; property var manifest: null; property
     terminalChip:root.terminalBackgroundAlive&&!root.terminalOpen,privacyGlyphs:root.privacyItems.filter(function(i){return i.on}).map(function(i){return i.glyph}),
     statusGlyphs:root.statusItems.filter(function(i){return i.on}).map(function(i){return i.glyph})}).width
   readonly property real compactH: 32; readonly property real topGap: 4; readonly property real maxCardW: 460
-  readonly property real maxCardH: 246; readonly property real systemMenuHeight: 380; readonly property real notifMenuWidth: 540; readonly property real notifMenuHeight: 440; readonly property bool autoHide: !(settings&&settings.autoHide===false); readonly property real tuckedPeek: 3; readonly property real hoverMargin: 24; readonly property bool desktopEmpty: { var ws=Hyprland.focusedWorkspace;return!(ws&&ws.toplevels&&ws.toplevels.values.length>0) }
+  readonly property real maxCardH: 246; readonly property real systemMenuHeight: 380; readonly property real notifMenuWidth: 540; readonly property real notifMenuHeight: 440;
+  readonly property real controlsHeight: IslandCore.pillControlsHeight({hasSource:root.source!==null,brightness:root.brightnessAvailable,footerCount:root.footerPanels.length,widgetCount:root.barWidgets.length,tray:root.trayRowVisible})
+  readonly property bool autoHide: !(settings&&settings.autoHide===false); readonly property real tuckedPeek: 3; readonly property real hoverMargin: 24; readonly property bool desktopEmpty: { var ws=Hyprland.focusedWorkspace;return!(ws&&ws.toplevels&&ws.toplevels.values.length>0) }
   readonly property bool panelOpen: { var list=Quickshell.windows?Quickshell.windows.values:[];for(var i=0;i<list.length;i++){var w=list[i];if(!w||w.open!==true)continue;var owner=w.owner;var id=owner?String(owner.moduleName||""):"";
   if(id==="")continue;for(var j=0;j<panelCatalog.length;j++)if(sameWidget(id,panelCatalog[j].id))return true;for(var k=0;k<barWidgets.length;k++)if(sameWidget(id,barWidgets[k].id))return true}
   return false }
@@ -493,7 +494,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
   if(expanded)return maxCardW;return compactW }
   readonly property real targetH: { if(menuSwitching)return compactH;if(terminalOpen)return terminalHeight;if(launcherOpen)return launcherHeight;if(trayMenuOpen){var rows=trayMenuRows();var content=0;for(var i=0;i<rows.length;
   i++)content+=rows[i].isSeparator?9:28;return Math.max(132,Math.min(maxCardH,62+content+4))}if(takeover==="notif")return 68;if(takeover==="volume"||takeover==="brightness")return 48;
-  if(takeover==="charging"||takeover==="unplugged")return 58;if(takeover==="workspace"||takeover==="caps")return 44;if(settingsMenuOpen)return settingsFocus==="system"?systemMenuHeight:settingsFocus==="notifications"?notifMenuHeight:maxCardH;if(expanded)return page===0?hasMedia?188:140:page===1?(root.source!==null?168:140)+(root.trayRowVisible?36:0)+root.barWidgetRowHeight:page===2?184:maxCardH;
+  if(takeover==="charging"||takeover==="unplugged")return 58;if(takeover==="workspace"||takeover==="caps")return 44;if(settingsMenuOpen)return settingsFocus==="system"?systemMenuHeight:settingsFocus==="notifications"?notifMenuHeight:maxCardH;if(expanded)return page===0?(hasMedia?188:140):page===1?root.controlsHeight:page===2?184:maxCardH;
   return compactH }
   QsMenuOpener { id: trayMenuOpener; menu: root.trayMenuOwner?root.trayMenuOwner.menu:null }
   function reconcileSettings() { return IslandCore.reconcileSettings(root,coreEnv) }

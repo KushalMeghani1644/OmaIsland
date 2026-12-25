@@ -520,3 +520,22 @@ for(var k=0;k<widths.length;k++)total+=widths[k];
 if(widths.length>1)total+=spacing*(widths.length-1);
 return{width:Math.ceil(total),contentWidth:Math.ceil(total-padding*2)};
 }
+// Height of the expanded Controls card from the rows that are actually shown:
+// Output, optional Microphone and Display sliders, footer panel chips, wrapped
+// bar-widget chips and the system-tray row. The page dots sit below the column
+// with a fixed gap instead of the card reserving a fixed height up front.
+function pillControlsHeight(options){
+var o=options||({});
+var heights=[30];
+if(o.hasSource===true)heights.push(30);
+if(o.brightness===true)heights.push(30);
+if(Number(o.footerCount)>0)heights.push(26);
+var widgets=Math.max(0,Number(o.widgetCount)||0);
+if(widgets>0){var rows=Math.ceil(widgets/12);heights.push(rows*26+(rows-1)*8)}
+if(o.tray===true)heights.push(28);
+var content=0,spacing=6;
+for(var i=0;i<heights.length;i++)content+=heights[i];
+content+=spacing*(heights.length-1);
+var top=14,dotGap=12,dotHeight=5,bottom=7;
+return Math.ceil(top+content+dotGap+dotHeight+bottom);
+}
