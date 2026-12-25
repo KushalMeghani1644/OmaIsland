@@ -48,9 +48,13 @@ a fresh screenshot, media and a hovering cursor.
   System monitor chip and a live TEMP tile; its CPU, RAM, TEMP and NET tiles
   open the menu with the existing fold animation. See
   [System monitor](#system-monitor).
-- Notification takeovers resolve a safe themed app icon, show up to two
-  sender actions, open the default action from the notification text, and
-  dismiss only that notification instead of clearing the whole queue.
+- Notifications are handled inside the pill by a full `NotificationServer`
+  replacement: incoming alerts expand the pill with the app icon, title, body
+  and required action buttons; replacement updates refresh the same card; and
+  dismissing or letting one expire only affects that alert. A notification
+  history menu keeps grouped app/service stacks with search, action buttons,
+  Do Not Disturb, delete and clear confirmation. See
+  [Notifications](#notifications).
 - Auto-hide: the pill tucks into the top edge when idle and comes back for
   takeovers, the empty desktop, screenshots, media and hover.
 - Plugging in the charger plays an arrival: a level-coloured ring fills around a
@@ -241,8 +245,8 @@ on the bar's panel. The form replaces the list inside the same card, keeping the
 Island's shape. A menu never times out while the pointer is on it; move the
 pointer off the card to fold it, or press Escape, the close button, or the same
 shortcut. The stock power, network and Bluetooth bar widgets are not needed for
-these controls. Notification history remains owned by Omarchy's notification
-service.
+these controls. Notification history lives in the pill's bell chip on the
+first card's footer, which also shows active alerts and Do Not Disturb.
 
 ## Clipboard history
 
@@ -296,6 +300,55 @@ o.rebind("SUPER + CTRL + V", "Clipboard history", "omarchy-shell io.github.kusha
 The IPC route is `menu clipboard`, so scripts and other binds can open the same
 menu. The menu never times out while the pointer is on it; move the pointer off
 the card to fold it, or press Escape, the close button or the same shortcut.
+
+## Notifications
+
+OmaIsland can replace Omarchy's notification service. Its `NotificationServer`
+owns `org.freedesktop.Notifications` and keeps notification state in Omarchy's
+stock files under `~/.local/state/omarchy/notifications/{live,history,quiet}.json`,
+so keeping the stock plugin disabled is what avoids two daemons; no extra
+packages or D-Bus wiring are needed. When you use the pill instead of the
+default notification deck, disable `kushal.notifications` (or any other cloned
+notification daemon) in `~/.config/omarchy/shell.json`:
+
+```json
+"disabledPlugins": ["omarchy.notifications", "kushal.notifications"]
+```
+
+The pill now provides the same service API that Omarchy's keybindings and
+helpers call (`omarchy-shell notifications ...`): `act`, `dismissOne`,
+`dismissAll`, `invokeLast`, `invokeAction`, `keyboard`, `showHistory`, `dismiss`,
+`toggleDnd`, `setDnd`, `count` and `probe`. That keeps the stock notification
+shortcuts and `omarchy-toggle-notification-silencing` /
+`omarchy-notification-dismiss` working without the stock deck. The first
+card's footer bell opens the menu (it picks up active alerts and Do Not Disturb),
+and `menu notifications` exists over the plugin's own IPC surface too.
+
+- **Live takeover.** An incoming notification expands the pill with its app
+  icon or fallback glyph, title and body, then folds back after the stock
+  duration. Up to two actions appear inline, with a **More** button opening
+  the notifications menu when there are more. Tapping the text runs the
+  `omarchy-actions` exec action, sender default action or detected link, or
+  focuses the sending app. The close button dismisses only that notification.
+  A replacement update for the same notification ID updates the same card and
+  resets its expiration. Expired and dismissed alerts move into history.
+- **Grouped history.** The menu's live section lists active alerts above
+  history grouped by app/service into stacked cards with a count badge and
+  chevron. Hover or click a stack header/card to reveal every entry; pinned
+  stacks stay open. Search filters active and history rows by app, source,
+  title, body, verification code and link.
+- **Actions everywhere possible.** Codes detected in text get copy buttons
+  (`wl-copy`), `omarchy-actions` exec buttons and stock `execArgv` defaults
+  stay runnable from history, sender action buttons are available on live
+  cards, and detected links open through `omarchy-launch-browser`. Codes and
+  links are stored in history for the menu; images and sender action objects
+  are live-only and never written to disk.
+- **Quiet and cleanup.** The header bell control toggles Do Not Disturb and
+  writes `quiet.json`. Quieted regular alerts are recorded in history and skip
+  the takeover, while critical `notify-send`, `omarchy-action` and
+  verification-code alerts bypass quiet. The header clear button and each
+  entry's delete button use the shared confirmation card; Escape or Cancel
+  returns to the notifications menu.
 
 ## System monitor
 
@@ -596,12 +649,13 @@ OmaIsland relies on the tools that ship with Omarchy: `omarchy` /
 the `omarchy-network-wifi`, `omarchy-bluetooth`, `omarchy-brightness-display`,
 `omarchy-capture-screenrecording`, `omarchy-reminder`, `omarchy-toggle`,
 `omarchy-clipboard-paste-file`, `wl-copy`, `wtype`,
-`omarchy-launch-browser`, `omarchy-launch-editor` and `omasnap` helpers.
+`omarchy-launch-browser`, `omarchy-launch-editor`, `omarchy-hyprland-focus-app`
+and `omasnap` helpers.
 Clipboard image pruning uses `flock`, `stat` and `rm` from
 coreutils/util-linux. The system monitor probe uses `bash`, `jq`
 and `awk`, plus `hyprctl` when available to mark open app windows. It uses
 Quickshell's Qt 6 QML modules for media, networking, Bluetooth,
-UPower, PipeWire and the system tray. The launcher uses `fd` for fast file
+UPower, PipeWire, notifications and the system tray. The launcher uses `fd` for fast file
 name search when it is installed (it ships with Omarchy) and falls back to
 POSIX `find`; `xdg-open` and `gtk-launch` come with the desktop. No extra
 packages, binaries or services are installed.
@@ -629,13 +683,16 @@ typed). Omarchy command suggestions come from the local
 `omarchy commands --json` output. Nothing is sent while the launcher is closed.
 The system monitor reads only local `/proc`, `/sys/class/hwmon`,
 `/sys/class/thermal` and local `hyprctl clients` output, and never contacts the
-network.
+network. Notifications stay local: the history, live and quiet state files live
+under `~/.local/state/omarchy/notifications/`, text and codes are copied
+locally, and a link action opens a URL in your default browser only when you
+press its button.
 
 ## Validation
 
 ```sh
 omarchy plugin validate .
-/usr/lib/qt6/bin/qmllint -I /usr/share/omarchy/shell Main.qml IslandClipboard.qml IslandConfirm.qml IslandSettings.qml IslandPageSystem.qml IslandSystem.qml IslandCore.js ClipboardModel.js BatteryModel.js IslandMenus.js LauncherModel.js ConfirmModel.js SystemModel.js
+/usr/lib/qt6/bin/qmllint -I /usr/share/omarchy/shell Main.qml IslandClipboard.qml IslandNotifications.qml IslandConfirm.qml IslandSettings.qml IslandPageSystem.qml IslandSystem.qml IslandCore.js ClipboardModel.js NotificationModel.js BatteryModel.js IslandMenus.js LauncherModel.js ConfirmModel.js SystemModel.js
 node --test tests/*.test.js
 ```
 
