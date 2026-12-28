@@ -12,9 +12,15 @@ Item { id: islandPart; property var island: null; property var root: island; pro
   Component.onCompleted: { if(island){island.systemInput=systemInput;island.systemList=processList} }
   function rowGlyph(row) { if(!row)return "󰒋";if(!row.isApp)return "󰒋";var text=String((row.appClass||"")+" "+(row.appTitle||"")+" "+(row.comm||"")).toLowerCase();if(/firefox|chrome|chromium|brave|zen|edge|browser|webkit/.test(text))return "󰖟";if(/kitty|alacritty|foot|ghostty|terminal|term|console/.test(text))return "󰞷";if(/spotify|music|mpv|vlc|audio/.test(text))return "󰓇";return "󰣆" }
   component SysPill: Rectangle { id: pillBtn; property string label: ""; property string tipText: ""; property bool active: false; signal hit
-    width: labelText.implicitWidth+18; height: 26; radius: 8
-    color: pillBtn.active?Qt.rgba(root.accent.r,root.accent.g,root.accent.b,.16):pillMouse.containsMouse?Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.08):root.chip
-    border.width: 1; border.color: pillBtn.active?Qt.rgba(root.accent.r,root.accent.g,root.accent.b,.45):Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.10)
+    width: labelText.implicitWidth+18; height: 26; radius: 9
+    color: "transparent"
+    GlassSurface { anchors.fill: parent; radius: pillBtn.radius
+      tint: pillBtn.active ? root.accent : Qt.rgba(0.80,0.88,1.0,1)
+      tintAlpha: pillBtn.active ? 0.24 : (pillMouse.containsMouse ? 0.13 : 0.065)
+      sheen: pillBtn.active ? 1.02 : pillMouse.containsMouse ? 0.94 : 0.68
+      rim: pillBtn.active ? 1.06 : pillMouse.containsMouse ? 0.96 : 0.72
+      hover: pillMouse.containsMouse ? 1 : 0; depth: 0.88 }
+    Rectangle { anchors.fill: parent; radius: pillBtn.radius; color: "transparent"; border.width: 1; border.color: pillBtn.active?Qt.rgba(root.accent.r,root.accent.g,root.accent.b,.58):Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.13) }
     T { id: labelText; anchors.centerIn: parent; text: pillBtn.label; color: pillBtn.active?root.accent:root.fg; font.pixelSize: 9; font.bold: pillBtn.active }
     MouseArea { id: pillMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
       onEntered: { if(pillBtn.tipText!=="")root.showTip(pillBtn.tipText,pillBtn) }
@@ -22,13 +28,22 @@ Item { id: islandPart; property var island: null; property var root: island; pro
       onClicked: pillBtn.hit() } }
   component SysAction: Rectangle { id: actionBtn; property string label: ""; property bool primary: false; property bool danger: false; property bool active: true; signal hit
     width: actionLabel.implicitWidth+18; height: 24; radius: 12
-    color: !actionBtn.active?"transparent":actionBtn.primary?(actionBtn.danger?(actionMouse.containsMouse?Qt.rgba(root.urgent.r,root.urgent.g,root.urgent.b,.95):Qt.rgba(root.urgent.r,root.urgent.g,root.urgent.b,.82)):(actionMouse.containsMouse?Qt.rgba(root.accent.r,root.accent.g,root.accent.b,.95):Qt.rgba(root.accent.r,root.accent.g,root.accent.b,.78))):actionMouse.containsMouse?(actionBtn.danger?Qt.rgba(root.urgent.r,root.urgent.g,root.urgent.b,.18):root.chip):"transparent"
-    border.width: actionBtn.primary?0:1; border.color: actionBtn.danger?Qt.rgba(root.urgent.r,root.urgent.g,root.urgent.b,.38):Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.14)
-    opacity: actionBtn.active?1:.35
-    T { id: actionLabel; anchors.centerIn: parent; text: actionBtn.label; color: actionBtn.primary?"#000000":actionBtn.danger?root.urgent:root.fg; font.pixelSize: 10; font.bold: actionBtn.primary }
+    color: "transparent"; opacity: actionBtn.active?1:.35
+    GlassSurface {
+      anchors.fill: parent; radius: actionBtn.radius
+      tint: actionBtn.danger ? root.urgent : actionBtn.primary ? root.accent : Qt.rgba(0.80,0.88,1.0,1)
+      tintAlpha: actionBtn.primary ? (actionMouse.containsMouse ? 0.54 : 0.40) : (actionMouse.containsMouse ? (actionBtn.danger ? 0.20 : 0.14) : 0.070)
+      sheen: actionMouse.containsMouse ? 1.06 : 0.88; rim: actionMouse.containsMouse ? 1.06 : 0.92
+      hover: actionMouse.containsMouse ? 1 : 0; depth: 0.88
+    }
+    Rectangle { anchors.fill: parent; radius: actionBtn.radius; color: "transparent"; border.width: 1
+      border.color: actionBtn.primary ? Qt.rgba((actionBtn.danger?root.urgent:root.accent).r,(actionBtn.danger?root.urgent:root.accent).g,(actionBtn.danger?root.urgent:root.accent).b, actionMouse.containsMouse ? 0.72 : 0.52) : actionBtn.danger ? Qt.rgba(root.urgent.r,root.urgent.g,root.urgent.b,.48) : Qt.rgba(root.fg.r,root.fg.g,root.fg.b, actionMouse.containsMouse ? 0.24 : 0.14) }
+    T { id: actionLabel; anchors.centerIn: parent; text: actionBtn.label; color: actionBtn.primary?"#ffffff":actionBtn.danger?root.urgent:root.fg; font.pixelSize: 10; font.bold: actionBtn.primary }
     MouseArea { id: actionMouse; anchors.fill: parent; hoverEnabled: true; enabled: actionBtn.active; cursorShape: Qt.PointingHandCursor; onClicked: actionBtn.hit() } }
   component MetricTile: Rectangle { id: tile; property string label: ""; property string value: ""; property string sub: ""; property real fraction: 0; property color barColor: root.accent; property color valueColor: root.fg
-    height: 44; radius: 8; color: Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.05); border.width: 1; border.color: Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.07)
+    height: 44; radius: 9; color: "transparent"
+    GlassSurface { anchors.fill: parent; radius: tile.radius; tintAlpha: 0.062; sheen: 0.72; rim: 0.80; depth: 0.88 }
+    Rectangle { anchors.fill: parent; radius: tile.radius; color: "transparent"; border.width: 1; border.color: Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.11) }
     T { anchors { left: parent.left; leftMargin: 8; top: parent.top; topMargin: 5 } text: tile.label; font.pixelSize: 8; font.letterSpacing: .5 }
     T { anchors { right: parent.right; rightMargin: 8; top: parent.top; topMargin: 3 } text: tile.value; color: tile.valueColor; font.pixelSize: 13; font.bold: true }
     T { anchors { left: parent.left; leftMargin: 8; right: parent.right; rightMargin: 8; top: parent.top; topMargin: 21 } text: tile.sub; elide: Text.ElideRight; font.pixelSize: 8 }
@@ -61,8 +76,9 @@ Item { id: islandPart; property var island: null; property var root: island; pro
         sub: root.systemSnapshot?SystemModel.formatUptime(root.systemSnapshot.uptime)+" up":""; fraction: root.systemSnapshot&&root.systemSnapshot.cores>0?Math.max(0,Math.min(1,Number(root.loadNow[0]||0)/root.systemSnapshot.cores)):0
         barColor: root.systemSnapshot&&root.systemSnapshot.cores>0&&Number(root.loadNow[0]||0)/root.systemSnapshot.cores>.85?root.urgent:root.accent; valueColor: root.systemSnapshot&&root.systemSnapshot.cores>0&&Number(root.loadNow[0]||0)/root.systemSnapshot.cores>.85?root.urgent:root.fg } }
     Row { x: 18; y: 96; width: parent.width-36; height: 26; spacing: 6
-      Rectangle { id: searchBox; width: parent.width-appsPill.width-sortPill.width-12; height: parent.height; radius: 8; color: root.chip
-        border.width: 1; border.color: systemInput.activeFocus?Qt.rgba(root.accent.r,root.accent.g,root.accent.b,.45):"transparent"
+      Rectangle { id: searchBox; width: parent.width-appsPill.width-sortPill.width-12; height: parent.height; radius: 8; color: "transparent"
+        GlassSurface { anchors.fill: parent; radius: 8; tintAlpha: systemInput.activeFocus ? 0.105 : 0.062; sheen: systemInput.activeFocus ? 0.92 : 0.68; rim: systemInput.activeFocus ? 0.96 : 0.72; depth: 0.85 }
+        Rectangle { anchors.fill: parent; radius: 8; color: "transparent"; border.width: 1; border.color: systemInput.activeFocus?Qt.rgba(root.accent.r,root.accent.g,root.accent.b,.55):Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.13) }
         G { id: searchGlyph; anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter } text: "󰍉"; color: root.dim; font.pixelSize: 14 }
         TextInput { id: systemInput; anchors { left: searchGlyph.right; leftMargin: 6; right: searchClear.left; rightMargin: 4; verticalCenter: parent.verticalCenter } height: 24
           verticalAlignment: TextInput.AlignVCenter; color: root.fg; selectionColor: root.accent; selectedTextColor: "#000000"; font.family: Style.font.family; font.pixelSize: 11; selectByMouse: true; clip: true; readOnly: root.confirmOpen
@@ -88,9 +104,11 @@ Item { id: islandPart; property var island: null; property var root: island; pro
           readonly property bool selected: proc.pid===root.systemSelectedPid
           readonly property string subtitle: { var parts=[];if(proc.isApp&&proc.appClass&&proc.appClass!=="")parts.push(proc.appClass);parts.push(strings.t("system.pid").arg(proc.pid));if(proc.protected)parts.push(strings.t("system.protected"));return parts.join(" · ") }
           width: processList.width; height: 28; radius: 7
-          color: selected?root.chip:rowMouse.containsMouse?Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.06):"transparent"
-          border.width: selected?1:0; border.color: Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.12)
-          Rectangle { id: rowLead; anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter } width: 20; height: 20; radius: 4; color: Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.08)
+          color: "transparent"
+          GlassSurface { anchors.fill: parent; radius: 7; opacity: selected ? 1 : rowMouse.containsMouse ? 0.72 : 0; tintAlpha: selected ? 0.13 : 0.075; sheen: selected ? 0.86 : 0.66; rim: selected ? 0.94 : 0.72; depth: 0.85; Behavior on opacity { NumberAnimation { duration: Style.duration(100) } } }
+          Rectangle { anchors.fill: parent; radius: 7; color: "transparent"; border.width: selected?1:0; border.color: Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.16) }
+          Rectangle { id: rowLead; anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter } width: 20; height: 20; radius: 4; color: "transparent"
+            GlassSurface { anchors.fill: parent; radius: 4; tintAlpha: 0.065; sheen: 0.62; rim: 0.70; depth: 0.8 }
             G { anchors.centerIn: parent; text: islandPart.rowGlyph(processRow.proc); color: processRow.proc.isApp?root.accent:root.dim; font.pixelSize: 11 } }
           Column { anchors { left: rowLead.right; leftMargin: 7; right: cpuValue.left; rightMargin: 6; verticalCenter: parent.verticalCenter } spacing: 0
             T { width: parent.width; text: processRow.proc.comm; elide: Text.ElideRight; color: root.fg; font.pixelSize: 11; font.bold: processRow.proc.isApp }

@@ -4,7 +4,16 @@ Lazy 1.0 Lazy.qml
 T 1.0 T.qml
 G 1.0 G.qml
 IconBtn 1.0 IconBtn.qml
+GlassSurface 1.0 GlassSurface.qml
 RoundChip 1.0 RoundChip.qml
 SliderRow 1.0 SliderRow.qml
 MenuRow 1.0 MenuRow.qml
+TogglePill 1.0 TogglePill.qml
 TrayGlyph 1.0 TrayGlyph.qml
+GlassCard 1.0 GlassCard.qml
+GlassSlider 1.0 GlassSlider.qml
+GlassButton 1.0 GlassButton.qml
+GlassTabs 1.0 GlassTabs.qml
+GlassTabBar 1.0 GlassTabBar.qml
+GlassAccordion 1.0 GlassAccordion.qml
+GlassListRow 1.0 GlassListRow.qml

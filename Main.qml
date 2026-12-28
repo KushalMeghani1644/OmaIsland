@@ -98,11 +98,18 @@ Item { id: root; property var shell: null; property var manifest: null; property
   NotificationServer { id: notificationServer; keepOnReload: false; actionsSupported: true; imageSupported: true; bodyMarkupSupported: true; bodyHyperlinksSupported: true; persistenceSupported: true
     onNotification: function(notification){ root.handleNotification(notification) } }
   Timer { id: restoreRetry; interval: 500; repeat: false; onTriggered: root.reconcileSettings() }
+  Binding { target: App; property: "glass"; value: root.liquidGlassActive }
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   readonly property color fg: Theme.fg; readonly property color dim: Theme.dim; readonly property color accent: Theme.accent; readonly property color urgent: Theme.urgent; readonly property color orange: Theme.orange
   readonly property color green: Theme.green; readonly property color yellow: Theme.yellow; readonly property color red: Theme.red; property real dragOpacity: -1
-  readonly property real bodyOpacity: dragOpacity>=0?dragOpacity:settings&&settings.opacity!==undefined?Math.max(.3,Math.min(1,Number(settings.opacity))):.7; readonly property color bodyColor: Qt.rgba(0,0,0,bodyOpacity)
-  readonly property color surfaceColor: launcherOpen||terminalOpen?Qt.rgba(0,0,0,Math.max(.93,bodyOpacity)):bodyColor; readonly property color chip: Qt.rgba(fg.r,fg.g,fg.b,.12); readonly property var player: pickPlayer()
+  readonly property bool liquidGlassEnabled: Settings.liquidGlassEnabled(settings); readonly property bool liquidGlassActive: liquidGlassEnabled
+  readonly property real bodyOpacity: Settings.bodyOpacity(settings,dragOpacity,liquidGlassEnabled); readonly property color bodyColor: Qt.rgba(0,0,0,bodyOpacity)
+  readonly property color surfaceColor: terminalOpen||(launcherOpen&&!liquidGlassActive)?Qt.rgba(0,0,0,1):bodyColor; readonly property color chip: Qt.rgba(fg.r,fg.g,fg.b,.12); readonly property var player: pickPlayer()
+  // Neutral modern dark-glass tint inspired by liquidglass.onemorethink.dev:
+  // keeps white ink razor-legible over bright pages while letting refracted
+  // screen colors glow vividly through the glass.
+  readonly property color glassTint: Qt.rgba(0.055,0.062,0.078,1)
+  readonly property real glassTintAlpha: launcherOpen||terminalOpen?Math.max(.74,Math.min(.88,bodyOpacity*.86)):(expanded?.20:.16)
   readonly property bool hasMedia: player!==null&&(player.trackTitle||player.trackArtist); readonly property bool playing: player!==null&&player.isPlaying; property real pos: 0; property real len: 0; property bool posFallback: false
   property double fallbackBase: 0; property double fallbackAnchor: 0; property string clockTrack: ""; property bool clockHold: false; Timer { id: clockHoldTimer; interval: 400; onTriggered: { root.clockHold=false;root.syncPosition() } }
   Timer { interval: 250; repeat: true; running: root.expanded&&root.hasMedia&&root.page===0; triggeredOnStart: true; onTriggered: root.tickPosition() }
@@ -145,8 +152,11 @@ Item { id: root; property var shell: null; property var manifest: null; property
   property bool confirmOpen: false; property int confirmSelected: 1; property string confirmKind: ""; property string confirmTitle: ""; property string confirmBody: ""; property string confirmLabel: ""; property string confirmCancelLabel: ""; property string confirmIcon: ""; property bool confirmDanger: true; property var confirmPayload: ({})
   property var confirmFocus: null; readonly property bool clipboardConfirmOpen: root.confirmOpen; readonly property bool clipboardClearConfirmOpen: root.confirmOpen&&root.confirmKind==="clipboardClear"; readonly property int clipboardClearConfirmSelected: root.confirmSelected; property double clipboardLayerOpenedAt: 0; property bool clipboardBindPending: false
   property bool settingsContextOpen: false; property string settingsContextKind: ""; property var settingsContextRow: null; property real settingsContextX: 0; property real settingsContextY: 0; property bool wifiPromptOpen: false
+  // Set while an interactive control (slider, toggle, tab bar) owns the
+  // pointer so the pill-level page swipe never steals its drag.
+  property bool controlDragging: false
   property string wifiPromptSsid: ""; property string wifiPromptPassword: ""; property string wifiPromptIdentity: ""; property bool wifiPromptEnterprise: false; property bool wifiPromptBusy: false; property string wifiPromptError: ""
-  property int page: 0; property bool terminalOpen: false; property var terminalRowsHtml: []; property var terminalRowsBackground: []; property var terminalMenu: null; property var terminalMenuLast: null; property bool terminalDimmed: false
+  property int page: 0; property bool controlsMoreOpen: false; property bool systemMoreOpen: false; property bool terminalOpen: false; property var terminalRowsHtml: []; property var terminalRowsBackground: []; property var terminalMenu: null; property var terminalMenuLast: null; property bool terminalDimmed: false
   property int terminalColumns: 80; property int terminalRows: 24; property var terminalCursor: null; property string terminalStatus: "ready"; property bool terminalRunning: false; property int terminalBackgroundCount: 0
   property bool terminalConfirm: false; property bool terminalApplicationCursor: false; property bool terminalBackgroundAlive: false; property bool terminalBackgroundRunning: false; property var terminalBackgroundCommands: []; Timer {
     id: terminalFocusPrimeTimer; interval: 75; onTriggered: { if(root.terminalOpen&&terminalFocus)terminalFocus.forceActiveFocus() } }
@@ -259,7 +269,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
   Timer { interval: 6e4; running: root.settingsMenuOpen&&root.settingsFocus==="agents"; repeat: true; onTriggered: root.refreshAgents() }
   Timer { id: sudoRecheck; interval: 4e3; onTriggered: { if(!sudoProc.running)sudoProc.running=true } }
   Component.onCompleted: { App.root=root;sudoProc.running=true;refreshAgents();root.syncClipboardShortcut();if(!notifStorePrepare.running)notifStorePrepare.running=true;if(!shotProc.running)shotProc.running=true;if(!launcherCommandsProc.running)launcherCommandsProc.running=true }
-  onHoveredChanged: { if(hovered){refreshStatus();if(!sudoProc.running)sudoProc.running=true}else page=0;syncWifiScanner() }
+  onHoveredChanged: { if(hovered){refreshStatus();if(!sudoProc.running)sudoProc.running=true}else{page=0;controlsMoreOpen=false;systemMoreOpen=false}syncWifiScanner() }
   onSettingsFocusChanged: { closeSettingsContext();syncWifiScanner() }
   Process { id: wifiConnectProc; property string pendingPassword: ""; property string errText: ""; stdinEnabled: true; stdout: StdioCollector { waitForEnd: true }
     stderr: StdioCollector { waitForEnd: true; onStreamFinished: wifiConnectProc.errText=text }
@@ -297,6 +307,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
     function media(action: string): string { var p=root.player;if(!p)return"none";if(action==="prev")p.previous();else if(action==="next")p.next();else p.togglePlaying();return"ok" }
     function expand(on: string): string { root.forcedOpen=on==="1";return"ok" }
     function setOpacity(v: string): string { var f=parseFloat(v);if(isNaN(f))return"invalid";root.saveOpacity(Math.max(.3,Math.min(1,f)));return"ok" }
+    function liquidGlass(mode: string): string { var s=String(mode||"").toLowerCase();if(s===""||s==="toggle")return root.toggleLiquidGlass();if(s==="1"||s==="true"||s==="on")return root.saveLiquidGlass(true);if(s==="0"||s==="false"||s==="off")return root.saveLiquidGlass(false);return"invalid" }
     function setPage(n: string): string { root.page=Math.max(0,Math.min(root.pageCount-1,parseInt(n)||0));return"ok" }
     function menu(section: string): string { var s=String(section||"");if(root.menuSections.indexOf(s)<0)return"invalid";root.toggleSettingsMenu(s);return root.settingsMenuOpen?root.settingsFocus:"closed" }
     function lyrics(): string { return root.openLyricsPage() }
@@ -323,7 +334,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
     display:"omarchy.monitor",monitor:"omarchy.monitor"};var target=map[String(name||"").toLowerCase()]||String(name||"");root.openPanel(target);return"ok" }
     function state(): string { return JSON.stringify({dnd:root.stDnd,night:root.stNight,awake:root.stAwake,sudo:root.stSudo,rec:root.stRec,rem:root.stRem,media:root.hasMedia,playing:root.playing,weather:root.weather,
     mic:root.micOn,cam:root.camOn,caps:root.capsState,page:root.page,pos:root.pos,len:root.len,cpu:root.cpuNow,mem:root.memNow,rx:root.rxRate,tx:root.txRate,hasAction:root.tHasAction,tip:root.tipText,
-    tipPending:root.tipPending,tipCx:root.tipCx,clocks:root.clocks,takeover:root.takeover,expanded:root.expanded,w:root.targetW,h:root.targetH,lyrics:root.lyricsEnabled,lyricIdx:root.lyricIndex,
+    tipPending:root.tipPending,tipCx:root.tipCx,clocks:root.clocks,takeover:root.takeover,expanded:root.expanded,w:root.targetW,h:root.targetH,lyrics:root.lyricsEnabled,lyricIdx:root.lyricIndex,liquidGlass:root.liquidGlassEnabled,glassActive:root.liquidGlassActive,bodyOpacity:root.bodyOpacity,
     lyricLines:root.hasSyncedLines?root.lyrics.lines.length:0,pillW:Math.round(pill.width),pillY:Math.round(pill.y),wifi:root.wifiLabel,bt:root.btLabel,bright:Math.round(Math.max(0,root.brightVal)*100),
     tucked:root.tucked,home:root.desktopEmpty,peek:root.peek,panel:root.panelOpen,hovered:root.hovered,forced:root.forcedOpen,settingsMenu:root.settingsMenuOpen,settingsFocus:root.settingsFocus,
     menuSwitching:root.menuSwitching,pendingSettingsFocus:root.pendingSettingsFocus,pendingLyricsPage:root.pendingLyricsPage,switchTimerRunning:settingsMenuSwitchTimer.running,settingsContext:root.settingsContextOpen,
@@ -380,12 +391,24 @@ Item { id: root; property var shell: null; property var manifest: null; property
   property int barWidgetTries: 0; Timer { interval: 1500; running: root.barWidgetTries<3; repeat: true; onTriggered: { root.barWidgetTries++;root.refreshBarWidgets() } }
   Timer { id: panelFold; interval: 600; onTriggered: root.hovered=false }
   onPanelOpenChanged: { if(panelOpen&&panelFold.running){panelFold.stop();hovered=false} }
-  readonly property var settingsContextActions: { var row=settingsContextRow;if(!row)return[];var out=[];if(settingsContextKind==="wifi"){out.push({id:"toggle",label:row.connected?strings.t("wifi.disconnect"):strings.t("wifi.connect")}
-  );if(row.known)out.push({id:"forget",label:strings.t("wifi.forget"),danger:true});if(hasBarEntry("omarchy.network"))out.push({id:"panel",label:strings.t("wifi.settings")})}else{out.push({
-  id:"toggle",label:row.connected?strings.t("bluetooth.disconnect"):row.known?strings.t("bluetooth.connect"):strings.t("bluetooth.pair")});if(row.known)out.push({id:"forget",label:strings.t("bluetooth.forget"),
-  danger:true});if(row.known)out.push({id:"trust",label:row.trusted?strings.t("bluetooth.untrust"):strings.t("bluetooth.trust")});if(hasBarEntry("omarchy.bluetooth"))out.push({id:"panel",
-  label:strings.t("bluetooth.settings")})}return out }
-  onSettingsMenuOpenChanged: { syncWifiScanner();if(!settingsMenuOpen){closeSettingsContext();if(wifiPromptOpen)closeWifiPrompt();root.resetClipboardMenu();root.resetSystemMenu();root.resetNotificationMenu()}if(settingsMenuOpen){if(settingsFocus==="weather")refreshWeather(true);else if(settingsFocus==="agents")refreshAgents();else if(settingsFocus==="clipboard")root.openClipboardMenu();else if(settingsFocus==="system")root.openSystemMenu();else if(settingsFocus==="notifications")root.openNotificationMenu();
+  readonly property var settingsContextActions: {
+    var row=settingsContextRow;if(!row)return[];
+    var out=[];var danger=[];
+    if(settingsContextKind==="wifi"){
+      out.push({id:"toggle",glyph:row.connected?"󰤮":"󰤨",label:row.connected?strings.t("wifi.disconnect"):strings.t("wifi.connect")});
+      if(hasBarEntry("omarchy.network"))out.push({id:"panel",glyph:"󰒓",label:strings.t("wifi.settings")});
+      if(row.known)danger.push({id:"forget",glyph:"󰆴",label:strings.t("wifi.forget"),danger:true});
+    }else{
+      out.push({id:"toggle",glyph:row.connected?"󰂲":"󰂯",label:row.connected?strings.t("bluetooth.disconnect"):row.known?strings.t("bluetooth.connect"):strings.t("bluetooth.pair")});
+      if(row.known)out.push({id:"trust",glyph:row.trusted?"󰅖":"󰄬",label:row.trusted?strings.t("bluetooth.untrust"):strings.t("bluetooth.trust")});
+      if(hasBarEntry("omarchy.bluetooth"))out.push({id:"panel",glyph:"󰒓",label:strings.t("bluetooth.settings")});
+      if(row.known)danger.push({id:"forget",glyph:"󰆴",label:strings.t("bluetooth.forget"),danger:true});
+    }
+    if(danger.length>0&&out.length>0)out.push({separator:true});
+    for(var i=0;i<danger.length;i++)out.push(danger[i]);
+    return out
+  }
+  onSettingsMenuOpenChanged: { root.controlDragging=false;syncWifiScanner();if(!settingsMenuOpen){closeSettingsContext();if(wifiPromptOpen)closeWifiPrompt();root.resetClipboardMenu();root.resetSystemMenu();root.resetNotificationMenu()}if(settingsMenuOpen){if(settingsFocus==="weather")refreshWeather(true);else if(settingsFocus==="agents")refreshAgents();else if(settingsFocus==="clipboard")root.openClipboardMenu();else if(settingsFocus==="system")root.openSystemMenu();else if(settingsFocus==="notifications")root.openNotificationMenu();
   Qt.callLater(function(){if(root.settingsMenuOpen&&root.settingsFocus==="clipboard"&&root.clipboardInput)root.clipboardInput.forceActiveFocus();else if(root.settingsMenuOpen&&root.settingsFocus==="system"&&root.systemInput)root.systemInput.forceActiveFocus();else if(root.settingsMenuOpen&&root.settingsFocus==="notifications"&&root.notificationInput)root.notificationInput.forceActiveFocus();else if(keyCatcher)keyCatcher.forceActiveFocus()})} }
   readonly property var trayItems: { var values=SystemTray.items?SystemTray.items.values:[];var out=[];for(var i=0;i<values.length;i++){var item=values[i];if(!item||item.status===Status.Passive)continue;out.push(item)}
   return out }
@@ -441,7 +464,8 @@ Item { id: root; property var shell: null; property var manifest: null; property
   Timer { id: powerProfileRecheck; interval: 1500; onTriggered: root.refreshBattery() }
   onBatteryPageActiveChanged: { if(batteryPageActive)refreshBattery() }
   property string tipText: ""; property string tipPending: ""; property var tipItem: null; property real tipCx: 0; Timer { id: tipTimer; interval: 280; onTriggered: { if(!root.tipItem)return;root.tipCx=root.tipItem.mapToItem(win.contentItem,root.tipItem.width/2,0).x;root.tipText=root.tipPending } }
-  onPageChanged: { tipItem=null;tipText="" }
+  onPageChanged: { tipItem=null;tipText="";controlsMoreOpen=false;systemMoreOpen=false;controlDragging=false }
+  onExpandedChanged: { if(!expanded){ controlsMoreOpen=false;systemMoreOpen=false } }
   onTakeoverChanged: { tipItem=null;tipText="" }
   FontMetrics { id: pillBaseMetrics; font.family: Style.font.family; font.pixelSize: 13; font.bold: true }
   FontMetrics { id: pillBodyMetrics; font.family: Style.font.family; font.pixelSize: 12 }
@@ -479,8 +503,22 @@ Item { id: root; property var shell: null; property var manifest: null; property
     terminalChip:root.terminalBackgroundAlive&&!root.terminalOpen,privacyGlyphs:root.privacyItems.filter(function(i){return i.on}).map(function(i){return i.glyph}),
     statusGlyphs:root.statusItems.filter(function(i){return i.on}).map(function(i){return i.glyph})}).width
   readonly property real compactH: 32; readonly property real topGap: 4; readonly property real maxCardW: 460
+  readonly property real pageTop: 14; readonly property real tabBarHeight: 52; readonly property real tabBarBottomMargin: 10; readonly property real pageTabGap: 8; readonly property real tabReserve: 70
+  readonly property int controlsFooterChips: root.footerPanels.length + root.barWidgets.length + root.trayVisibleItems.length + (root.trayOverflow > 0 ? 1 : 0)
+  readonly property real controlsFooterHeight: IslandCore.pillFooterHeight({ chips: root.controlsFooterChips })
   readonly property real maxCardH: 246; readonly property real systemMenuHeight: 380; readonly property real notifMenuWidth: 540; readonly property real notifMenuHeight: 440;
-  readonly property real controlsHeight: IslandCore.pillControlsHeight({hasSource:root.source!==null,brightness:root.brightnessAvailable,footerCount:root.footerPanels.length,widgetCount:root.barWidgets.length,tray:root.trayRowVisible})
+  readonly property real nowHeight: IslandCore.pillNowHeight({ hasMedia: root.hasMedia })
+  readonly property real controlsHeight: IslandCore.pillControlsHeight({ hasSource: root.source !== null, brightness: root.brightnessAvailable, footerHeight: root.controlsFooterHeight, moreOpen: root.controlsMoreOpen })
+  readonly property real systemHeight: IslandCore.pillSystemHeight({ moreOpen: root.systemMoreOpen })
+  readonly property var tabBarTabs: {
+    var tabs = [
+      { key: "media", glyph: "󰎈", label: strings.t("tabs.media"), tip: strings.t("tabs.mediaTip") },
+      { key: "audio", glyph: "󰕾", label: strings.t("tabs.audio"), tip: strings.t("tabs.audioTip") },
+      { key: "system", glyph: "󰍛", label: strings.t("tabs.system"), tip: strings.t("tabs.systemTip") }
+    ]
+    if (root.lyricsEnabled) tabs.push({ key: "lyrics", glyph: "󰐤", label: strings.t("tabs.lyrics"), tip: strings.t("tabs.lyricsTip") })
+    return tabs
+  }
   readonly property bool autoHide: !(settings&&settings.autoHide===false); readonly property real tuckedPeek: 3; readonly property real hoverMargin: 24; readonly property bool desktopEmpty: { var ws=Hyprland.focusedWorkspace;return!(ws&&ws.toplevels&&ws.toplevels.values.length>0) }
   readonly property bool panelOpen: { var list=Quickshell.windows?Quickshell.windows.values:[];for(var i=0;i<list.length;i++){var w=list[i];if(!w||w.open!==true)continue;var owner=w.owner;var id=owner?String(owner.moduleName||""):"";
   if(id==="")continue;for(var j=0;j<panelCatalog.length;j++)if(sameWidget(id,panelCatalog[j].id))return true;for(var k=0;k<barWidgets.length;k++)if(sameWidget(id,barWidgets[k].id))return true}
@@ -494,13 +532,15 @@ Item { id: root; property var shell: null; property var manifest: null; property
   if(expanded)return maxCardW;return compactW }
   readonly property real targetH: { if(menuSwitching)return compactH;if(terminalOpen)return terminalHeight;if(launcherOpen)return launcherHeight;if(trayMenuOpen){var rows=trayMenuRows();var content=0;for(var i=0;i<rows.length;
   i++)content+=rows[i].isSeparator?9:28;return Math.max(132,Math.min(maxCardH,62+content+4))}if(takeover==="notif")return 68;if(takeover==="volume"||takeover==="brightness")return 48;
-  if(takeover==="charging"||takeover==="unplugged")return 58;if(takeover==="workspace"||takeover==="caps")return 44;if(settingsMenuOpen)return settingsFocus==="system"?systemMenuHeight:settingsFocus==="notifications"?notifMenuHeight:maxCardH;if(expanded)return page===0?(hasMedia?188:140):page===1?root.controlsHeight:page===2?184:maxCardH;
+  if(takeover==="charging"||takeover==="unplugged")return 58;if(takeover==="workspace"||takeover==="caps")return 44;if(settingsMenuOpen)return settingsFocus==="system"?systemMenuHeight:settingsFocus==="notifications"?notifMenuHeight:maxCardH;if(expanded)return page===0?root.nowHeight:page===1?root.controlsHeight:page===2?root.systemHeight:maxCardH;
   return compactH }
   QsMenuOpener { id: trayMenuOpener; menu: root.trayMenuOwner?root.trayMenuOwner.menu:null }
   function reconcileSettings() { return IslandCore.reconcileSettings(root,coreEnv) }
   function saveSettingsCache() { return IslandCore.saveSettingsCache(root,coreEnv) }
   function restoreSettings(effective) { return IslandCore.restoreSettings(root,coreEnv,effective) }
   function saveOpacity(v) { return IslandCore.saveOpacity(root,coreEnv,v) }
+  function saveLiquidGlass(on) { return IslandCore.saveLiquidGlass(root,coreEnv,on) }
+  function toggleLiquidGlass() { return IslandCore.toggleLiquidGlass(root,coreEnv) }
   function pickPlayer() { return IslandCore.pickPlayer(root,coreEnv) }
   function fmt(sec) { return IslandCore.fmt(root,coreEnv,sec) }
   function anchorPosition(seconds) { return IslandCore.anchorPosition(root,coreEnv,seconds) }
@@ -723,30 +763,78 @@ Item { id: root; property var shell: null; property var manifest: null; property
   function noteShot(name) { return IslandCore.noteShot(root,coreEnv,name) }
   PanelWindow { id: win; screen: Quickshell.screens.length>0?Quickshell.screens[0]:null; anchors { top: true }
     margins.top: 0; implicitWidth: 720; implicitHeight: 520; color: "transparent"; exclusionMode: ExclusionMode.Ignore; WlrLayershell.layer: WlrLayer.Top; WlrLayershell.namespace: "maestro-island"
+    BackgroundEffect.blurRegion: root.liquidGlassActive && !glassBackdrop.ready ? pillBlurRegion : null
+    Region { id: pillBlurRegion; x: Math.round(pill.x); y: Math.round(pill.y); width: Math.round(pill.width); height: Math.round(pill.height); radius: Math.round(pill.radius) }
+    GlassBackdrop { id: glassBackdrop; anchors.fill: parent; hostWindow: win; active: root.liquidGlassActive; z: -10 }
     WlrLayershell.keyboardFocus: root.settingsMenuOpen||root.trayMenuOpen||root.wifiPromptOpen||root.launcherOpen||root.terminalOpen||root.confirmOpen?WlrKeyboardFocus.Exclusive:WlrKeyboardFocus.None; mask: Region {
       item: hitZone }
     Item { id: keyCatcher; anchors.fill: parent; focus: (root.settingsMenuOpen||root.trayMenuOpen)&&!root.wifiPromptOpen&&!root.confirmOpen&&!(root.settingsMenuOpen&&(root.settingsFocus==="clipboard"||root.settingsFocus==="system"||root.settingsFocus==="notifications")); Keys.onPressed: function(event){ if(root.confirmOpen){root.handleConfirmKey(event);return} if(event.key!==Qt.Key_Escape)return;event.accepted=true;if(root.terminalOpen)root.terminalSend({type:"escape"});else if(root.wifiPromptOpen)root.closeWifiPrompt();else if(root.trayMenuOpen){if(root.trayMenuDepth>0)root.leaveTraySubmenu();
       else root.closeTrayMenu()}else if(root.settingsContextOpen)root.closeSettingsContext();else root.closeSettingsMenu() } }
     Item { id: hitZone; readonly property bool wide: root.hovered||root.settingsMenuOpen||root.trayMenuOpen||root.forcedOpen||root.launcherOpen||root.terminalOpen||root.confirmOpen
       readonly property real spanW: root.terminalOpen?root.terminalWidth:root.launcherOpen?root.launcherWidth:root.settingsMenuOpen&&root.settingsFocus==="notifications"?root.notifMenuWidth:root.maxCardW
-      readonly property real spanH: root.terminalOpen?root.terminalHeight:root.launcherOpen?root.launcherHeight:root.settingsMenuOpen&&root.settingsFocus==="system"?root.systemMenuHeight:root.settingsMenuOpen&&root.settingsFocus==="notifications"?root.notifMenuHeight:root.maxCardH; x: wide?(parent.width-spanW)/2-root.hoverMargin:pill.x; y: 0; width: wide?spanW+2*root.hoverMargin:pill.width
+      readonly property real spanH: root.terminalOpen?root.terminalHeight:root.launcherOpen?root.launcherHeight:root.settingsMenuOpen&&root.settingsFocus==="system"?root.systemMenuHeight:root.settingsMenuOpen&&root.settingsFocus==="notifications"?root.notifMenuHeight:root.expanded?Math.max(root.maxCardH,root.targetH):root.maxCardH; x: wide?(parent.width-spanW)/2-root.hoverMargin:pill.x; y: 0; width: wide?spanW+2*root.hoverMargin:pill.width
       height: wide?root.topGap+spanH+root.hoverMargin:pill.y+pill.height; HoverHandler { id: islandHover; Component.onCompleted: parent=win.contentItem; onHoveredChanged: { if(hovered){leaveTimer.stop();root.forcedOpen=false;root.hovered=true}else{leaveTimer.restart()} } } }
-    Rectangle { id: pill; anchors.horizontalCenter: parent.horizontalCenter; y: root.tucked?root.tuckedPeek-root.compactH:root.topGap; color: root.surfaceColor; clip: true; width: root.targetW; height: root.targetH
-      radius: Math.min(root.targetH/2,28); Behavior on y { NumberAnimation { duration: Style.duration(root.tucked?140:180); easing.type: Easing.OutCubic } }
-      Behavior on width { SpringAnimation { spring: 4.8; damping: .45; epsilon: .3 } }
-      Behavior on height { SpringAnimation { spring: 4.8; damping: .45; epsilon: .3 } }
-      Behavior on radius { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
+    Rectangle { id: pill; anchors.horizontalCenter: parent.horizontalCenter; y: root.tucked?root.tuckedPeek-root.compactH:root.topGap; color: root.liquidGlassActive?"transparent":root.surfaceColor; clip: true; width: root.targetW; height: root.targetH
+      radius: Math.min(root.targetH/2,28)
+      readonly property bool animate: Style.duration(1) > 0
+      // Liquid-glass pointer light, interactive press glow, and spring flex.
+      property real ptrX: 0.5
+      property real ptrY: 0.0
+      property real ptrActive: pillPtrHover.hovered ? 1 : 0
+      property real glowX: 0.5
+      property real glowY: 0.5
+      property real glowAmount: 0
+      property real flexAmount: Math.min(1, (Math.abs(width - root.targetW) + Math.abs(height - root.targetH)) / 90)
+      property real expandedAmount: root.expanded ? 1 : 0
+      readonly property rect backdropRect: Qt.rect(
+        pill.x / Math.max(1, win.width),
+        pill.y / Math.max(1, win.height),
+        pill.width / Math.max(1, win.width),
+        pill.height / Math.max(1, win.height)
+      )
+      Behavior on ptrX { enabled: pill.animate; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+      Behavior on ptrY { enabled: pill.animate; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+      Behavior on ptrActive { enabled: pill.animate; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+      Behavior on glowAmount { enabled: pill.animate; NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+      Behavior on expandedAmount { enabled: pill.animate; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+      // Out-of-phase droplet springs (inspired by liquidglass.onemorethink.dev HOVER_X / HOVER_Y).
+      Behavior on y { enabled: pill.animate; SpringAnimation { spring: 6.2; damping: 0.56; epsilon: 0.3 } }
+      Behavior on width { enabled: pill.animate; SpringAnimation { spring: 6.4; damping: 0.52; epsilon: 0.3 } }
+      Behavior on height { enabled: pill.animate; SpringAnimation { spring: 4.9; damping: 0.44; epsilon: 0.3 } }
+      Behavior on radius { enabled: pill.animate; SpringAnimation { spring: 5.8; damping: 0.58; epsilon: 0.25 } }
+      HoverHandler {
+        id: pillPtrHover
+        onPointChanged: {
+          if (pill.width > 0 && pill.height > 0) {
+            pill.ptrX = Math.max(0, Math.min(1, point.position.x / pill.width))
+            pill.ptrY = Math.max(0, Math.min(1, point.position.y / pill.height))
+          }
+        }
+      }
+      PointHandler {
+        acceptedButtons: Qt.LeftButton
+        onActiveChanged: {
+          if (active && pill.width > 0 && pill.height > 0) {
+            pill.glowX = Math.max(0, Math.min(1, point.position.x / pill.width))
+            pill.glowY = Math.max(0, Math.min(1, point.position.y / pill.height))
+            pill.glowAmount = 1.0
+            glowFade.restart()
+          }
+        }
+      }
+      Timer { id: glowFade; interval: 110; repeat: false; onTriggered: pill.glowAmount = 0 }
       property real hAcc: 0; property real vAcc: 0; property bool swiped: false; property bool dragged: false; WheelHandler {
         acceptedDevices: PointerDevice.Mouse|PointerDevice.TouchPad; orientation: Qt.Horizontal
         onWheel: function(event){gestureEnd.restart();if(pill.swiped||root.takeover!==""||root.settingsMenuOpen||root.trayMenuOpen||root.launcherOpen||root.terminalOpen)return;pill.hAcc+=event.angleDelta.x;if(Math.abs(pill.hAcc)>=60){root.page=pill.hAcc<0?(root.page+1)%root.pageCount:(root.page+root.pageCount-1)%root.pageCount;pill.swiped=true;pill.hAcc=0}} }
       WheelHandler { acceptedDevices: PointerDevice.Mouse|PointerDevice.TouchPad; orientation: Qt.Vertical
         onWheel: function(event){var dy=event.angleDelta.y;gestureEnd.restart();if(event.modifiers&Qt.ShiftModifier&&dy!==0&&!pill.swiped&&!root.settingsMenuOpen&&!root.trayMenuOpen&&!root.launcherOpen&&!root.terminalOpen){pill.hAcc+=dy;if(Math.abs(pill.hAcc)>=60){root.page=pill.hAcc<0?(root.page+1)%root.pageCount:(root.page+root.pageCount-1)%root.pageCount;pill.swiped=true;pill.hAcc=0}return}pill.vAcc+=dy;while(Math.abs(pill.vAcc)>=120){if(root.settingsMenuOpen||root.trayMenuOpen||root.launcherOpen||root.terminalOpen){pill.vAcc=0;return}root.scrollVolume(pill.vAcc);pill.vAcc-=pill.vAcc>0?120:-120}} }
-      DragHandler { target: null; acceptedButtons: Qt.LeftButton; xAxis.enabled: true; yAxis.enabled: false; onTranslationChanged: { if(!active||pill.dragged||!root.expanded||root.takeover!==""||root.settingsMenuOpen||root.trayMenuOpen||root.launcherOpen||root.terminalOpen||Math.abs(translation.x)<40)return;root.page=translation.x<0?(root.page+1)%root.pageCount:(root.page+root.pageCount-1)%root.pageCount;
+      DragHandler { target: null; acceptedButtons: Qt.LeftButton; xAxis.enabled: true; yAxis.enabled: false; onTranslationChanged: { if(!active||pill.dragged||root.controlDragging||!root.expanded||root.takeover!==""||root.settingsMenuOpen||root.trayMenuOpen||root.launcherOpen||root.terminalOpen||Math.abs(translation.x)<40)return;root.page=translation.x<0?(root.page+1)%root.pageCount:(root.page+root.pageCount-1)%root.pageCount;
         pill.dragged=true }
         onActiveChanged: { if(!active)pill.dragged=false } }
       Timer { id: gestureEnd; interval: 220; onTriggered: { pill.swiped=false;pill.hAcc=0;pill.vAcc=0 } }
       TapHandler { acceptedButtons: Qt.MiddleButton; enabled: !root.terminalOpen; onTapped: Quickshell.execDetached(["wpctl","set-mute","@DEFAULT_AUDIO_SINK@","toggle"]) }
       SystemClock { id: clock; precision: root.expanded&&root.takeover===""&&root.page===0&&!root.hasMedia?SystemClock.Seconds:SystemClock.Minutes }
+      LiquidGlass { id: glassBase; visible: root.liquidGlassActive; anchors.fill: parent; radius: pill.radius; tint: root.glassTint; tintAlpha: root.glassTintAlpha; sheen: 1; chroma: 0.52; backdrop: glassBackdrop.texture; backdropRect: pill.backdropRect; hasBackdrop: glassBackdrop.ready; pointerX: pill.ptrX; pointerY: pill.ptrY; pointerActive: pill.ptrActive; glowX: pill.glowX; glowY: pill.glowY; glowAmount: pill.glowAmount; flex: pill.flexAmount; expandedAmount: pill.expandedAmount; z: 0 }
       readonly property font baseFont: Qt.font({family:Style.font.family,pixelSize:13,bold:true}); Item { id: view; anchors.fill: parent; readonly property bool idle: root.takeover===""&&!root.expanded
         readonly property bool cardsHidden: root.settingsMenuOpen||root.trayMenuOpen||root.launcherOpen||root.terminalOpen; readonly property bool card0: root.takeover===""&&root.expanded&&!cardsHidden&&root.page===0
         readonly property bool card1: root.takeover===""&&root.expanded&&!cardsHidden&&root.page===1; readonly property bool card2: root.takeover===""&&root.expanded&&!cardsHidden&&root.page===2
@@ -778,12 +866,27 @@ Item { id: root; property var shell: null; property var manifest: null; property
             T { width: parent.width; text: root.tBody; elide: Text.ElideRight; font.pixelSize: 12 }
             TapHandler { onTapped: root.activateNewestNotification() } }
           Row { anchors.verticalCenter: parent.verticalCenter; spacing: 6; visible: root.notificationActions.length>0; Repeater { model: root.notificationActions.slice(0,2); delegate: Rectangle {
-                required property var modelData; width: root.notificationActionWidth(modelData.label); height: 28; radius: 14; color: notificationActionArea.pressed?Qt.darker(root.accent,1.4):root.accent; T {
-                  id: actionText; anchors.centerIn: parent; width: parent.width-12; horizontalAlignment: Text.AlignHCenter; text: modelData.label; elide: Text.ElideRight; color: "#000000"; font.pixelSize: 10; font.bold: true }
-                MouseArea { id: notificationActionArea; anchors.fill: parent; onClicked: root.invokeNotification(modelData.index) } } }
-            Rectangle { visible: root.notificationActions.length>2; width: 48; height: 28; radius: 14; color: moreActionsArea.pressed?root.chip:"transparent"; border.width: 1; border.color: root.dim; T {
+                required property var modelData; width: root.notificationActionWidth(modelData.label); height: 28; radius: 14; color: "transparent"
+                GlassSurface {
+                  anchors.fill: parent; radius: 14; tint: root.accent
+                  tintAlpha: notificationActionArea.pressed ? 0.52 : notificationActionArea.containsMouse ? 0.44 : 0.32
+                  sheen: notificationActionArea.containsMouse ? 1.05 : 0.86; rim: 1.0
+                  hover: notificationActionArea.containsMouse ? 1 : 0; depth: 0.88
+                }
+                Rectangle { anchors.fill: parent; radius: 14; color: "transparent"; border.width: 1; border.color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.55) }
+                T {
+                  id: actionText; anchors.centerIn: parent; width: parent.width-12; horizontalAlignment: Text.AlignHCenter; text: modelData.label; elide: Text.ElideRight; color: "#ffffff"; font.pixelSize: 10; font.bold: true }
+                MouseArea { id: notificationActionArea; anchors.fill: parent; hoverEnabled: true; onClicked: root.invokeNotification(modelData.index) } } }
+            Rectangle { visible: root.notificationActions.length>2; width: 48; height: 28; radius: 14; color: "transparent"
+              GlassSurface {
+                anchors.fill: parent; radius: 14
+                tintAlpha: moreActionsArea.containsMouse ? 0.14 : 0.085; sheen: moreActionsArea.containsMouse ? 0.95 : 0.74
+                rim: moreActionsArea.containsMouse ? 0.95 : 0.76; hover: moreActionsArea.containsMouse ? 1 : 0; depth: 0.85
+              }
+              Rectangle { anchors.fill: parent; radius: 14; color: "transparent"; border.width: 1; border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.18) }
+              T {
                 anchors.centerIn: parent; text: strings.t("notifications.more"); color: root.fg; font.pixelSize: 10 }
-              MouseArea { id: moreActionsArea; anchors.fill: parent; onClicked: root.openNotificationActions() } }
+              MouseArea { id: moreActionsArea; anchors.fill: parent; hoverEnabled: true; onClicked: root.openNotificationActions() } }
             IconBtn { glyph: "󰅖"; ink: root.dim; box: 28; anchors.verticalCenter: parent.verticalCenter; onHit: root.dismissNotification() } } }
         Row { anchors { fill: parent; leftMargin: 20; rightMargin: 20 }
           spacing: 12; opacity: root.takeover==="volume"||root.takeover==="brightness"?1:0; visible: opacity>0; Behavior on opacity { NumberAnimation {
@@ -811,6 +914,9 @@ Item { id: root; property var shell: null; property var manifest: null; property
             T { width: root.powerLayout.pctWidth; anchors.verticalCenter: parent.verticalCenter; text: Math.round(root.batteryFraction*100)+"%"; color: root.batteryLevelColor; font.pixelSize: 21; font.bold: true }
             Column { anchors.verticalCenter: parent.verticalCenter; width: root.powerLayout.columnWidth; spacing: 1; T { width: parent.width; text: root.powerTakeoverTitle; elide: Text.ElideRight; color: root.fg; font.pixelSize: 14; font.bold: true }
               T { width: parent.width; visible: text!==""; text: root.powerSubtitle; elide: Text.ElideRight; font.pixelSize: 11 } } } }
+        Item { id: menuContentFade; anchors.fill: parent
+          opacity: root.confirmOpen ? 0.10 : 1
+          Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
         Lazy { anchors.fill: parent; active: root.card0; source: Qt.resolvedUrl("IslandPageNow.qml"); props: ({island:root}) }
         Lazy { anchors.fill: parent; active: root.card1; source: Qt.resolvedUrl("IslandPageControls.qml"); props: ({island:root}) }
         Lazy { anchors.fill: parent; active: root.card2; source: Qt.resolvedUrl("IslandPageSystem.qml"); props: ({island:root}) }
@@ -820,24 +926,45 @@ Item { id: root; property var shell: null; property var manifest: null; property
         Lazy { anchors.fill: parent; active: root.settingsMenuOpen&&root.settingsFocus==="system"; source: Qt.resolvedUrl("IslandSystem.qml"); props: ({island:root}) }
         Lazy { anchors.fill: parent; active: root.trayMenuOpen; source: Qt.resolvedUrl("IslandTray.qml"); props: ({island:root}) }
         Lazy { anchors.fill: parent; active: root.card3; source: Qt.resolvedUrl("IslandLyrics.qml"); props: ({island:root}) }
-        Row { anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 7 }
-          spacing: 6; opacity: root.takeover===""&&root.expanded&&!root.settingsMenuOpen&&!root.trayMenuOpen&&!root.launcherOpen&&!root.terminalOpen?1:0; visible: opacity>0; Behavior on opacity {
-            NumberAnimation { duration: Style.duration(160) } }
-          Repeater { model: root.pageCount; delegate: Rectangle { required property int index; width: root.page===index?14:5; height: 5; radius: 2.5; color: root.page===index?root.fg:root.dim; Behavior on width {
-                NumberAnimation { duration: Style.duration(130); easing.type: Easing.OutCubic } }
-              MouseArea { anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; onEntered: root.showTip(["Now playing","Controls","System info","Lyrics"][index]||"",parent); onExited: root.hideTip(parent)
-                onClicked: root.page=index } } } }
         Row { id: settingsShortcutButtons; x: parent.width-width-16; y: 14; width: 110; height: 24; spacing: 4; z: 10
-          visible: root.takeover===""&&root.expanded&&!root.settingsMenuOpen&&!root.trayMenuOpen&&!root.launcherOpen&&!root.terminalOpen&&root.page===0; Rectangle { width: 54; height: 24; radius: 12; color: root.chip; Row {
+          visible: root.takeover===""&&root.expanded&&!root.settingsMenuOpen&&!root.trayMenuOpen&&!root.launcherOpen&&!root.terminalOpen&&root.page===0; Rectangle { width: 54; height: 24; radius: 12; color: root.liquidGlassActive?"transparent":root.chip
+            scale: batteryShortcutMouse.pressed ? 0.90 : (batteryShortcutMouse.containsMouse ? 1.05 : 1.0)
+            Behavior on scale { enabled: pill.animate; SpringAnimation { spring: 7.4; damping: 0.46; epsilon: 0.002 } }
+            GlassSurface {
+              visible: root.liquidGlassActive
+              anchors.fill: parent; radius: 12
+              tint: Qt.rgba(0.90, 0.93, 1.0, 1)
+              tintAlpha: batteryShortcutMouse.pressed ? 0.16 : batteryShortcutMouse.containsMouse ? 0.105 : 0.06
+              sheen: batteryShortcutMouse.containsMouse ? 1.0 : 0.72
+              rim: batteryShortcutMouse.containsMouse ? 1.08 : 0.78
+              hover: batteryShortcutMouse.containsMouse ? 1 : 0; depth: 0.85
+            }
+            Row {
               anchors.centerIn: parent; spacing: 3; G { text: root.batteryPresent?root.batteryGlyph:"󰂑"; color: root.batteryFraction<=.15?root.urgent:root.fg; font.pixelSize: 14; anchors.verticalCenter: parent.verticalCenter }
               T { visible: root.batteryPresent; text: Commons.I18n.formatNumber(Math.round(root.batteryFraction*100))+"%"; color: root.fg; font.pixelSize: 10; anchors.verticalCenter: parent.verticalCenter } }
-            MouseArea { anchors.fill: parent; hoverEnabled: true; onEntered: root.showTip(strings.t("battery.title")+" settings",parent); onExited: root.hideTip(parent); onClicked: root.toggleSettingsMenu("battery") } }
+            MouseArea { id: batteryShortcutMouse; anchors.fill: parent; hoverEnabled: true; onEntered: root.showTip(strings.t("battery.title")+" settings",parent); onExited: root.hideTip(parent); onClicked: root.toggleSettingsMenu("battery") } }
           RoundChip { box: 24; glyph: root.connectedWifi?"󰤨":Networking.wifiEnabled?"󰤭":"󰤮"; ink: root.connectedWifi?root.fg:root.dim; tip: "Wi-Fi settings"; onHit: root.toggleSettingsMenu("wifi") }
           RoundChip { box: 24; glyph: root.btConnectedName!==""?"󰂱":root.btAdapter&&root.btAdapter.enabled?"󰂯":"󰂲"; ink: root.btAdapter&&root.btAdapter.enabled?root.fg:root.dim; tip: "Bluetooth settings"
             onHit: root.toggleSettingsMenu("bluetooth") } }
+        }
+        GlassTabBar {
+          x: 16
+          y: parent.height - root.tabBarBottomMargin - root.tabBarHeight
+          width: parent.width - 32
+          height: root.tabBarHeight
+          z: 20
+          tabs: root.tabBarTabs
+          currentIndex: root.page
+          visible: root.takeover===""&&root.expanded&&!root.settingsMenuOpen&&!root.trayMenuOpen&&!root.launcherOpen&&!root.terminalOpen
+          opacity: visible ? 1 : 0
+          Behavior on opacity { NumberAnimation { duration: Style.duration(160) } }
+          onSelected: function(index) { root.page = index }
+        }
         Lazy { anchors.fill: parent; z: 25; active: root.terminalOpen; source: Qt.resolvedUrl("IslandTerminal.qml"); props: ({island:root}) }
         Lazy { anchors.fill: parent; z: 25; active: root.launcherOpen; source: Qt.resolvedUrl("IslandLauncher.qml"); props: ({island:root}) }
-        Lazy { anchors.fill: parent; z: 120; active: root.confirmOpen; source: Qt.resolvedUrl("IslandConfirm.qml"); props: ({island:root}) } } }
+        Lazy { anchors.fill: parent; z: 120; active: root.confirmOpen; source: Qt.resolvedUrl("IslandConfirm.qml"); props: ({island:root}) } }
+      LiquidGlass { id: glassRim; visible: root.liquidGlassActive; anchors.fill: parent; radius: pill.radius; foreground: true; sheen: 1; chroma: 0.28; pointerX: pill.ptrX; pointerY: pill.ptrY; pointerActive: pill.ptrActive; glowX: pill.glowX; glowY: pill.glowY; glowAmount: pill.glowAmount; expandedAmount: pill.expandedAmount; z: 300 }
+    }
     Rectangle { id: tip; opacity: root.tipText!==""&&root.expanded&&root.takeover===""?1:0; visible: opacity>.01; Behavior on opacity { NumberAnimation {
           duration: Style.duration(100); easing.type: Easing.OutCubic } }
       width: tipLabel.implicitWidth+20; height: tipLabel.implicitHeight+10; radius: height/2; color: root.bodyColor; border.width: 1; border.color: root.chip; x: Math.max(4,Math.min(win.width-width-4,root.tipCx-width/2))

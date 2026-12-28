@@ -10,6 +10,10 @@ a fresh screenshot, media and a hovering cursor.
 
 ![The controls card with the volume sliders and the tray apps row](preview-controls.png)
 
+The pill ships as an opaque black pill. **Liquid Glass** is an opt-in look that
+turns the pill, controls and menus into translucent glass at 30% opacity — see
+[Liquid Glass](#liquid-glass-opt-in) for screenshots and how to turn it on.
+
 > **A maintained fork, published as OmaIsland.** Island was created by
 > **Ezz El Dine Ayman ([@Fantomas175](https://github.com/Fantomas175))** — all
 > credit for the original plugin and its design is theirs. This fork is
@@ -55,6 +59,10 @@ a fresh screenshot, media and a hovering cursor.
   history menu keeps grouped app/service stacks with search, action buttons,
   Do Not Disturb, delete and clear confirmation. See
   [Notifications](#notifications).
+- Liquid Glass: an optional translucent glass appearance for the pill, its
+  controls, chips and dark menus. Off by default — new installs get an opaque
+  black pill at 100% opacity; enabling Liquid Glass switches to glass at a
+  fixed 30% opacity.
 - Auto-hide: the pill tucks into the top edge when idle and comes back for
   takeovers, the empty desktop, screenshots, media and hover.
 - Plugging in the charger plays an arrival: a level-coloured ring fills around a
@@ -94,6 +102,62 @@ a fresh screenshot, media and a hovering cursor.
   it before the cursor could follow). While the card is open it also checks
   the real pointer position, so a layer-shell hover that goes stale after a
   click or a menu still folds on hover-out.
+
+## Liquid Glass (opt-in)
+
+OmaIsland defaults to a **100% opaque black pill**. The glass shaders stay off,
+so the pill, buttons, chips and menus use the classic flat dark style. The
+capsule sliders keep their blue rail and white thumb in both modes, and the
+thumb previews the Liquid Glass head when grabbed. The Wi-Fi and Bluetooth
+header switches are shared in both modes too: off is a dark rail with an accent
+rim and a white knob on the left, on is the same blue fill with the white knob
+on the right. Pressing either switch turns the white knob into glass; releasing
+slides that glass head across the rail, then fires the radio toggle, and the
+knob settles back to white at the new side once the radio state updates (or
+returns to the original side if the toggle times out).
+
+Liquid Glass is an explicit opt-in. When enabled, the pill body becomes
+translucent glass with background blur and a refractive rim, and its controls,
+chips, battery pill and dark menus pick up the same glass treatment. Body
+opacity is fixed at **30%** in this mode; the Opacity slider is locked and dims
+to show `30%`.
+
+### Enable Liquid Glass in the pill
+
+1. Hover the pill to expand it.
+2. Switch to the **System** card — the card with the CPU, RAM, TEMP and NET
+   tiles (use the bottom tab bar, swipe, or scroll horizontally).
+3. Click the **Liquid Glass** row, or its switch, at the bottom of the card. It
+   changes from `Off · opaque black` to `On · 30% opacity` and the pill becomes
+   glass immediately. Press and hold the switch to preview: its white thumb
+   turns into glass while held, before Liquid Glass is even enabled.
+
+Click the same switch again to turn Liquid Glass off: it returns to the opaque
+black pill at 100% opacity. Turning it on writes `"liquidGlass": true` with
+`"opacity": 0.3`; turning it off writes `"liquidGlass": false` with
+`"opacity": 1`.
+
+### Enable Liquid Glass from config or IPC
+
+Add `"liquidGlass": true` and `"opacity": 0.3` to the plugin's entry in
+`~/.config/omarchy/shell.json`; the running pill follows the edit without a
+restart. Or use the IPC route:
+
+```sh
+omarchy-shell io.github.kushalmeghani1644.island liquidGlass on
+omarchy-shell io.github.kushalmeghani1644.island liquidGlass off
+omarchy-shell io.github.kushalmeghani1644.island liquidGlass toggle
+```
+
+To bind a key in `~/.config/hypr/bindings.lua`:
+
+```lua
+o.bind("SUPER + ALT + G", "Toggle Island Liquid Glass", "omarchy-shell io.github.kushalmeghani1644.island liquidGlass toggle")
+```
+
+While Liquid Glass is on, the launcher opens as a glass search panel with
+glass result rows, and the quick terminal switches to a dark translucent glass
+body while keeping terminal text readable.
 
 ## Quick terminal
 
@@ -609,8 +673,8 @@ The shell's own toasts and notifications return as soon as the island is
 disabled. Disabling also makes the shell drop the plugin's entry from
 `shell.json`; the plugin keeps the last settings it saw in
 `~/.local/state/omarchy/oma-island-settings.json` and writes them back when it
-is enabled again, so lyrics, weather, clocks and opacity survive the round
-trip. That cache holds nothing but those settings. `omarchy plugin remove`
+is enabled again, so lyrics, weather, clocks, Liquid Glass and opacity survive
+the round trip. That cache holds nothing but those settings. `omarchy plugin remove`
 deletes the plugin folder and leaves the cache behind; delete
 `~/.local/state/omarchy/oma-island-settings.json` by hand if you want the
 settings gone.
@@ -622,7 +686,8 @@ The plugin reads its own entry in `~/.config/omarchy/shell.json` and follows edi
 ```json
 {
   "id": "io.github.kushalmeghani1644.island",
-  "opacity": 0.7,
+  "opacity": 1,
+  "liquidGlass": false,
   "weather": false,
   "lyrics": false,
   "terminalClipboardWrites": false,
@@ -635,7 +700,8 @@ The plugin reads its own entry in `~/.config/omarchy/shell.json` and follows edi
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `opacity` | `0.7` | Pill background opacity, 0.3 to 1. Also adjustable with the Opacity slider on the pill's second card (hover the pill and swipe or click the page dots); the slider saves here. |
+| `opacity` | `1` | Pill background opacity, 0.3 to 1; the default `1` is an opaque black pill. Also adjustable with the Opacity slider on the System card (hover the pill, then switch to the CPU/RAM/TEMP/NET card with the bottom tab bar or a swipe); the slider saves here. Locked at `0.3` while Liquid Glass is on. |
+| `liquidGlass` | `false` | Opt-in Liquid Glass appearance. Only an explicit `true` enables it; it forces body opacity to 30% and adds blur, refraction, glass controls and dark glass menus. Turn it on or off with the Liquid Glass switch on the System card, this key, or the `liquidGlass [on\|off\|toggle]` IPC route. Off returns to the opaque black pill. The quick terminal switches to a dark translucent glass body while Liquid Glass is on; the launcher becomes glass too. See [Liquid Glass](#liquid-glass-opt-in). |
 | `autoHide` | `true` | Tuck the pill up into the top edge when idle, leaving a 3px sliver, so it does not cover app content. It comes back on its own for a hover on the sliver, any takeover, an empty desktop (the home page has no windows to cover), a new screenshot in `~/Pictures/Screenshots` (or `OMARCHY_SCREENSHOT_DIR`), media starting and track changes. It stays down while you are using it: a panel opened from the controls card holds it open, and a lost hover gets a 700ms grace before the tuck. Set to `false` to keep the pill always visible. |
 | `lyrics` | `false` | Live lyrics on a fourth card, highlighted word by word in time with the track; tap a line to seek, scroll to nudge sync. Off by default; set to `true` to show the card. While enabled, each track gets looked up on `https://lrclib.net`, sending the track title, artist, album artist, album name and duration (when available), with the result cached for the session. |
 | `terminalClipboardWrites` | `false` | Allow automatic OSC 52 clipboard writes from terminal output. Off by default; requires explicit `true` and is only honoured while the terminal pane is visible, never while hidden. Explicit copy (`Ctrl+Shift+C`) still works regardless. |
@@ -692,7 +758,7 @@ press its button.
 
 ```sh
 omarchy plugin validate .
-/usr/lib/qt6/bin/qmllint -I /usr/share/omarchy/shell Main.qml IslandClipboard.qml IslandNotifications.qml IslandConfirm.qml IslandSettings.qml IslandPageSystem.qml IslandSystem.qml IslandCore.js ClipboardModel.js NotificationModel.js BatteryModel.js IslandMenus.js LauncherModel.js ConfirmModel.js SystemModel.js
+/usr/lib/qt6/bin/qmllint -I /usr/share/omarchy/shell Main.qml LiquidGlass.qml ui/GlassSurface.qml ui/App.qml ui/IconBtn.qml ui/RoundChip.qml ui/SliderRow.qml ui/MenuRow.qml ui/GlassCard.qml ui/GlassSlider.qml ui/GlassButton.qml ui/GlassTabs.qml ui/GlassTabBar.qml ui/GlassAccordion.qml ui/GlassListRow.qml IslandClipboard.qml IslandNotifications.qml IslandConfirm.qml IslandSettings.qml IslandPageSystem.qml IslandPageControls.qml IslandPageNow.qml IslandSystem.qml IslandCore.js ClipboardModel.js NotificationModel.js BatteryModel.js IslandMenus.js LauncherModel.js ConfirmModel.js SystemModel.js
 node --test tests/*.test.js
 ```
 

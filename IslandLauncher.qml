@@ -10,7 +10,10 @@ Item { id: islandPart; property var island: null; property var root: island; pro
         visible: !launcherMenuBack.visible; text: root.launcherMenuView?"󰍜":"󰍉"; color: root.launcherSearching?root.accent:root.fg; font.pixelSize: 20 }
       Row { id: launcherActions; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
         spacing: 4; IconBtn { visible: root.launcherQuery!==""; box: 26; glyph: "󰅖"; ink: root.dim; tip: strings.t("launcher.clear"); onHit: { root.setLauncherQuery("");if(launcherInput)launcherInput.forceActiveFocus() } }
-        Rectangle { width: 36; height: 20; radius: 10; color: launcherEsc.containsMouse?root.chip:Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.06); T { anchors.centerIn: parent; text: "esc"; font.pixelSize: 9; color: root.dim }
+        Rectangle { width: 36; height: 20; radius: 10; color: "transparent"
+          GlassSurface { anchors.fill: parent; radius: 10; tintAlpha: launcherEsc.containsMouse ? 0.14 : 0.065; sheen: launcherEsc.containsMouse ? 0.94 : 0.68; rim: launcherEsc.containsMouse ? 0.96 : 0.72; hover: launcherEsc.containsMouse ? 1 : 0; depth: 0.88 }
+          Rectangle { anchors.fill: parent; radius: 10; color: "transparent"; border.width: 1; border.color: Qt.rgba(root.fg.r,root.fg.g,root.fg.b,launcherEsc.containsMouse ? 0.24 : 0.13) }
+          T { anchors.centerIn: parent; text: "esc"; font.pixelSize: 9; color: root.dim }
           MouseArea { id: launcherEsc; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.closeLauncher() } } }
       TextInput { id: launcherInput; anchors { left: launcherMenuBack.visible?launcherMenuBack.right:launcherSearchGlyph.right; leftMargin: launcherMenuBack.visible?8:13; right: launcherActions.left; rightMargin: 8
           verticalCenter: parent.verticalCenter }
@@ -23,8 +26,13 @@ Item { id: islandPart; property var island: null; property var root: island; pro
     Rectangle { x: 16; y: 58; width: parent.width-32; height: 1; color: root.chip }
     ListView { id: launcherList; x: 8; y: 62; width: parent.width-16; height: Math.max(0,parent.height-62-30); model: root.launcherResults; spacing: 2; clip: true; boundsBehavior: Flickable.StopAtBounds; currentIndex: root.launcherIndex
       delegate: Rectangle { id: launcherRow; required property var modelData; required property int index; width: launcherList.width; height: 42; radius: 8; opacity: launcherRow.modelData.disabled?.46:1
-        color: index===root.launcherIndex?root.chip:rowMouse.containsMouse?Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.06):"transparent"; Rectangle { anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
-          width: 26; height: 26; radius: 7; color: Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.08); Image { id: rowAppIcon; anchors.centerIn: parent; width: 18; height: 18; sourceSize: Qt.size(36,36); fillMode: Image.PreserveAspectFit
+        color: "transparent"
+        GlassSurface { anchors.fill: parent; radius: 8; opacity: index===root.launcherIndex ? 1 : rowMouse.containsMouse ? 0.72 : 0; tintAlpha: index===root.launcherIndex ? 0.135 : 0.078; sheen: index===root.launcherIndex ? 0.88 : 0.66; rim: index===root.launcherIndex ? 0.96 : 0.72; depth: 0.85; Behavior on opacity { NumberAnimation { duration: Style.duration(100) } } }
+        Rectangle { anchors.fill: parent; radius: 8; color: "transparent"; border.width: index===root.launcherIndex?1:0; border.color: Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.16) }
+        Rectangle { anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+          width: 26; height: 26; radius: 7; color: "transparent"
+          GlassSurface { anchors.fill: parent; radius: 7; tintAlpha: 0.065; sheen: 0.64; rim: 0.72; depth: 0.82 }
+          Image { id: rowAppIcon; anchors.centerIn: parent; width: 18; height: 18; sourceSize: Qt.size(36,36); fillMode: Image.PreserveAspectFit
             asynchronous: true; visible: String(source||"").length>0&&status!==Image.Error; source: { var row=launcherRow.modelData;var iconName=row.appIcon||(row.kind==="app"?row.icon:"");if(!iconName)return"";var appLibrary=root.shell?root.shell.appLibrary:null;if(appLibrary&&typeof appLibrary.iconSource==="function")return appLibrary.iconSource(iconName);
             return Quickshell.iconPath(iconName,true) } }
           Text { anchors.centerIn: parent; visible: String(rowAppIcon.source||"").length===0||rowAppIcon.status===Image.Error; width: 36; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
