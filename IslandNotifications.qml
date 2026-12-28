@@ -211,7 +211,7 @@ Item {
         width: dissolve.fullW
         height: dissolve.fullH
         radius: 12
-        color: Qt.tint(root.surfaceColor, Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.06))
+        color: Qt.rgba(0.035, 0.046, 0.068, 0.20)
         border.width: 1
         border.color: dissolve.gUrgent
           ? Qt.rgba(root.urgent.r, root.urgent.g, root.urgent.b, 0.45)
@@ -229,8 +229,12 @@ Item {
               width: 34
               height: 34
               radius: 10
-              color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.08)
+              color: "transparent"
               anchors.verticalCenter: parent.verticalCenter
+              GlassSurface {
+                anchors.fill: parent; radius: 10
+                tintAlpha: 0.070; sheen: 0.66; rim: 0.72; depth: 0.85
+              }
               Image {
                 id: snapIconImg
                 anchors.centerIn: parent
@@ -378,20 +382,31 @@ Item {
     width: deedLabel.width + 22
     height: 26
     radius: 13
-    color: deedMouse.containsMouse
-      ? (deedBtn.primary ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.96) : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.14))
-      : deedBtn.primary ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.84) : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.06)
-    border.width: deedBtn.primary ? 0 : 1
-    border.color: deedBtn.danger ? Qt.rgba(root.urgent.r, root.urgent.g, root.urgent.b, 0.42) : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.16)
+    color: "transparent"
+    border.width: 0
     scale: deedMouse.pressed ? 0.96 : 1
     Behavior on scale { NumberAnimation { duration: Style.duration(80) } }
+    GlassSurface {
+      anchors.fill: parent; radius: deedBtn.radius
+      tint: deedBtn.primary ? root.accent : deedBtn.danger ? root.urgent : Qt.rgba(0.78, 0.86, 1.0, 1)
+      tintAlpha: deedBtn.primary ? (deedMouse.containsMouse ? 0.56 : 0.42) : (deedMouse.containsMouse ? 0.20 : 0.105)
+      sheen: deedMouse.containsMouse ? 1.10 : 0.92
+      rim: deedMouse.containsMouse ? 1.08 : 0.94
+      hover: deedMouse.containsMouse ? 1 : 0; depth: 0.90
+    }
+    Rectangle {
+      anchors.fill: parent; radius: deedBtn.radius; color: "transparent"; border.width: 1
+      border.color: deedBtn.primary
+        ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, deedMouse.containsMouse ? 0.70 : 0.50)
+        : deedBtn.danger ? Qt.rgba(root.urgent.r, root.urgent.g, root.urgent.b, 0.48) : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, deedMouse.containsMouse ? 0.24 : 0.14)
+    }
     T {
       id: deedLabel
       anchors.centerIn: parent
       width: Math.min(implicitWidth, 168)
       elide: Text.ElideRight
       text: deedBtn.label
-      color: deedBtn.primary ? "#000000" : deedBtn.danger ? root.urgent : root.fg
+      color: deedBtn.primary ? "#ffffff" : deedBtn.danger ? root.urgent : root.fg
       font.pixelSize: 10
       font.bold: deedBtn.primary
     }
@@ -449,15 +464,25 @@ Item {
     width: parent ? parent.width : 0
     height: cardBody.implicitHeight + 22
     radius: 12
-    color: cardHover.hovered
-      ? Qt.tint(root.surfaceColor, Qt.rgba(root.fg.r, root.fg.g, root.fg.b, card.stackedLook ? 0.11 : 0.09))
-      : Qt.tint(root.surfaceColor, Qt.rgba(root.fg.r, root.fg.g, root.fg.b, card.stackedLook ? 0.075 : 0.05))
-    border.width: 1
-    border.color: card.isUrgent
-      ? Qt.rgba(root.urgent.r, root.urgent.g, root.urgent.b, 0.45)
-      : cardHover.hovered
-        ? Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.20)
-        : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, card.stackedLook ? 0.16 : 0.10)
+    color: "transparent"
+    border.width: 0
+
+    GlassSurface {
+      anchors.fill: parent; radius: card.radius
+      tint: card.isUrgent ? root.urgent : Qt.rgba(0.78, 0.86, 1.0, 1)
+      tintAlpha: card.isUrgent ? (cardHover.hovered ? 0.22 : 0.15) : (cardHover.hovered ? 0.135 : card.stackedLook ? 0.095 : 0.070)
+      sheen: cardHover.hovered ? 1.0 : 0.76
+      rim: cardHover.hovered ? 1.0 : 0.80
+      hover: cardHover.hovered ? 1 : 0; depth: 0.90
+    }
+    Rectangle {
+      anchors.fill: parent; radius: card.radius; color: "transparent"; border.width: 1
+      border.color: card.isUrgent
+        ? Qt.rgba(root.urgent.r, root.urgent.g, root.urgent.b, 0.45)
+        : cardHover.hovered
+          ? Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.20)
+          : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, card.stackedLook ? 0.15 : 0.085)
+    }
 
     HoverHandler { id: cardHover }
 
@@ -487,8 +512,12 @@ Item {
           width: 34
           height: 34
           radius: 10
-          color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.08)
+          color: "transparent"
           anchors.verticalCenter: parent.verticalCenter
+          GlassSurface {
+            anchors.fill: parent; radius: 10
+            tintAlpha: 0.070; sheen: 0.66; rim: 0.72; depth: 0.85
+          }
           Image {
             id: cardIconImg
             anchors.centerIn: parent
@@ -718,9 +747,19 @@ Item {
       width: parent.width - 40
       height: 34
       radius: 10
-      color: root.chip
-      border.width: 1
-      border.color: notificationInput.activeFocus ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.50) : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.08)
+      color: "transparent"
+      border.width: 0
+      GlassSurface {
+        anchors.fill: parent; radius: searchBox.radius
+        tintAlpha: notificationInput.activeFocus ? 0.10 : 0.060
+        sheen: notificationInput.activeFocus ? 0.95 : 0.68
+        rim: notificationInput.activeFocus ? 1.05 : 0.72
+        hover: notificationInput.activeFocus ? 1 : 0; depth: 0.8
+      }
+      Rectangle {
+        anchors.fill: parent; radius: searchBox.radius; color: "transparent"; border.width: 1
+        border.color: notificationInput.activeFocus ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.50) : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.10)
+      }
 
       G {
         id: searchGlyph
@@ -969,9 +1008,19 @@ Item {
                     width: toggleRow.implicitWidth + 16
                     height: 24
                     radius: 12
-                    color: toggleBtnMouse.containsMouse ? Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.13) : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.07)
-                    border.width: 1
-                    border.color: toggleBtnMouse.containsMouse ? Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.22) : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.12)
+                    color: "transparent"
+                    border.width: 0
+                    GlassSurface {
+                      anchors.fill: parent; radius: 12
+                      tintAlpha: toggleBtnMouse.containsMouse ? 0.125 : 0.060
+                      sheen: toggleBtnMouse.containsMouse ? 0.95 : 0.68
+                      rim: toggleBtnMouse.containsMouse ? 0.95 : 0.72
+                      hover: toggleBtnMouse.containsMouse ? 1 : 0; depth: 0.85
+                    }
+                    Rectangle {
+                      anchors.fill: parent; radius: 12; color: "transparent"; border.width: 1
+                      border.color: toggleBtnMouse.containsMouse ? Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.22) : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.12)
+                    }
 
                     Row {
                       id: toggleRow
@@ -1098,33 +1147,51 @@ Item {
                     Behavior on scale { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
 
                     // 3rd card peeking beneath
-                    Rectangle {
+                    Item {
                       visible: groupItem.group.count > 2
                       z: 1
                       x: 20
-                      y: groupItem.isExpanded ? Math.max(0, collapsedCard.height - 22) : collapsedCard.height - 6
+                      y: collapsedCard.height
                       width: Math.max(0, parent.width - 40)
-                      height: 22
-                      radius: 11
-                      color: Qt.tint(root.surfaceColor, Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.03))
-                      border.width: 1
-                      border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.13)
-                      Behavior on y { NumberAnimation { duration: Style.duration(190); easing.type: Easing.OutCubic } }
+                      height: 16
+                      clip: true
+                      Rectangle {
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                        height: 24; radius: 12; color: "transparent"
+                        GlassSurface {
+                          anchors.fill: parent; radius: 12
+                          tint: Qt.rgba(0.34, 0.40, 0.52, 1)
+                          tintAlpha: 0.32; sheen: 0.44; rim: 0.62; depth: 1.0
+                        }
+                        Rectangle {
+                          anchors.fill: parent; radius: 12; color: "transparent"; border.width: 1
+                          border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.15)
+                        }
+                      }
                     }
 
                     // 2nd card peeking beneath
-                    Rectangle {
+                    Item {
                       visible: groupItem.group.count > 1
                       z: 2
                       x: 10
-                      y: groupItem.isExpanded ? Math.max(0, collapsedCard.height - 24) : collapsedCard.height - 13
+                      y: collapsedCard.height
                       width: Math.max(0, parent.width - 20)
-                      height: 22
-                      radius: 11
-                      color: Qt.tint(root.surfaceColor, Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.055))
-                      border.width: 1
-                      border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.18)
-                      Behavior on y { NumberAnimation { duration: Style.duration(190); easing.type: Easing.OutCubic } }
+                      height: 9
+                      clip: true
+                      Rectangle {
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                        height: 24; radius: 12; color: "transparent"
+                        GlassSurface {
+                          anchors.fill: parent; radius: 12
+                          tint: Qt.rgba(0.34, 0.40, 0.52, 1)
+                          tintAlpha: 0.40; sheen: 0.56; rim: 0.78; depth: 1.05
+                        }
+                        Rectangle {
+                          anchors.fill: parent; radius: 12; color: "transparent"; border.width: 1
+                          border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.18)
+                        }
+                      }
                     }
 
                     NotifCard {

@@ -94,3 +94,28 @@ test("automatic terminal clipboard writes are opt-in only", () => {
     assert.equal(Settings.terminalClipboardWritesEnabled(value), false)
   }
 })
+
+test("Liquid Glass is opt-in and only an explicit true enables it", () => {
+  assert.equal(Settings.liquidGlassEnabled({}), false)
+  assert.equal(Settings.liquidGlassEnabled({ id: "p" }), false)
+  assert.equal(Settings.liquidGlassEnabled({ liquidGlass: true }), true)
+  assert.equal(Settings.liquidGlassEnabled({ liquidGlass: false }), false)
+  assert.equal(Settings.liquidGlassEnabled({ liquidGlass: "true" }), false)
+  assert.equal(Settings.liquidGlassEnabled({ liquidGlass: 1 }), false)
+  for (const value of [undefined, null, "x", 3, [], true]) {
+    assert.equal(Settings.liquidGlassEnabled(value), false)
+  }
+})
+
+test("the pill defaults to 100% opaque black and Liquid Glass locks 30%", () => {
+  assert.equal(Settings.bodyOpacity({}, -1, false), 1)
+  assert.equal(Settings.bodyOpacity({ id: "p" }, -1, false), 1)
+  assert.equal(Settings.bodyOpacity({ opacity: 0.7 }, -1, false), 0.7)
+  assert.equal(Settings.bodyOpacity({ opacity: 0.1 }, -1, false), 0.3)
+  assert.equal(Settings.bodyOpacity({ opacity: 2 }, -1, false), 1)
+  assert.equal(Settings.bodyOpacity({ opacity: "bad" }, -1, false), 1)
+  assert.equal(Settings.bodyOpacity({ opacity: 0.4 }, 0.55, false), 0.55)
+  assert.equal(Settings.bodyOpacity({ opacity: 0.9 }, -1, true), 0.3)
+  assert.equal(Settings.bodyOpacity({ opacity: 0.9 }, 0.6, true), 0.3)
+  assert.equal(Settings.bodyOpacity({}, -1, true), 0.3)
+})

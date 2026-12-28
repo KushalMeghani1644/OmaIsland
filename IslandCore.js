@@ -30,9 +30,12 @@ function reconcileSettings(root,env){if(!root.configReady||!root.savedSettingsRe
 root.savedSettings)){root.savedSettings=result.cache;root.saveSettingsCache()}root.settings=result.settings;if(!result.missing)return;root.restoreSettings(result.settings)}function saveSettingsCache(root,
 env){var next=JSON.stringify(root.savedSettings);if(next===root.settingsCacheRef.text())return;root.settingsCacheRef.setText(next)}function restoreSettings(root,env,effective){if(!root.shell||typeof root.shell.updateEntryInline!=="function")return;
 var entry={id:root.pluginId};for(var key in effective)entry[key]=effective[key];var restored=false;try{restored=root.shell.updateEntryInline(root.pluginId,entry)===true}catch(e){restored=false}
-if(!restored&&root.restoreAttempts<4){root.restoreAttempts++;root.restoreRetryRef.restart()}else{root.restoreAttempts=0}}function saveOpacity(root,env,v){var entry={id:root.pluginId}
-;for(var k in root.settings)if(k!=="id")entry[k]=root.settings[k];entry.opacity=Math.round(v*100)/100;root.settings=entry;root.dragOpacity=-1;if(root.shell&&typeof root.shell.updateEntryInline==="function")root.shell.updateEntryInline(entry.id,
-entry)}function pickPlayer(root,env){var list=env.Mpris.players?env.Mpris.players.values:[];var fallback=null;for(var i=0;i<list.length;i++){if(list[i].isPlaying)return list[i];if(!fallback)fallback=list[i]}
+if(!restored&&root.restoreAttempts<4){root.restoreAttempts++;root.restoreRetryRef.restart()}else{root.restoreAttempts=0}}function saveOpacity(root,env,v){if(env.Settings.liquidGlassEnabled&&env.Settings.liquidGlassEnabled(root.settings))v=.3;
+var entry={id:root.pluginId};for(var k in root.settings)if(k!=="id")entry[k]=root.settings[k];entry.opacity=Math.round(v*100)/100;root.settings=entry;root.dragOpacity=-1;
+if(root.shell&&typeof root.shell.updateEntryInline==="function")root.shell.updateEntryInline(entry.id,entry)}function saveLiquidGlass(root,env,on){var enabled=on===true;var entry={id:root.pluginId}
+;for(var k in root.settings)if(k!=="id")entry[k]=root.settings[k];entry.liquidGlass=enabled;entry.opacity=enabled?.3:1;root.settings=entry;root.dragOpacity=-1;
+if(root.shell&&typeof root.shell.updateEntryInline==="function")root.shell.updateEntryInline(entry.id,entry);return enabled?"on":"off"}function toggleLiquidGlass(root,env){return saveLiquidGlass(root,env,!env.Settings.liquidGlassEnabled(root.settings))}
+function pickPlayer(root,env){var list=env.Mpris.players?env.Mpris.players.values:[];var fallback=null;for(var i=0;i<list.length;i++){if(list[i].isPlaying)return list[i];if(!fallback)fallback=list[i]}
 return fallback}function fmt(root,env,sec){sec=Math.max(0,Math.floor(sec));var m=Math.floor(sec/60),s=sec%60;return m+":"+(s<10?"0":"")+s}function anchorPosition(root,env,seconds){
 var at=Math.max(0,Number(seconds)||0);root.pos=at;root.fallbackBase=at;root.fallbackAnchor=Date.now();root.clockTrack=root.trackKey}function syncPosition(root,env){var p=root.player;
 if(!p){root.pos=0;root.len=0;root.posFallback=false;return}if(p.positionSupported){p.positionChanged();var at=Number(p.position);if(isFinite(at)&&at>=0)root.pos=at;root.posFallback=false}
@@ -520,22 +523,43 @@ for(var k=0;k<widths.length;k++)total+=widths[k];
 if(widths.length>1)total+=spacing*(widths.length-1);
 return{width:Math.ceil(total),contentWidth:Math.ceil(total-padding*2)};
 }
-// Height of the expanded Controls card from the rows that are actually shown:
-// Output, optional Microphone and Display sliders, footer panel chips, wrapped
-// bar-widget chips and the system-tray row. The page dots sit below the column
-// with a fixed gap instead of the card reserving a fixed height up front.
+// Height of the expanded Now Playing card: artwork/transport row, seek block,
+// page padding and the shared bottom tab bar. Without media the centered
+// clock uses the shorter card.
+function pillNowHeight(options){
+var o=options||({});
+return o.hasMedia===true?214:170;
+}
+// Footer chip row on the Audio card: a flowing row of 26px glass chips with
+// 6px gaps, wrapping after 12 chips per row. Always keeps one chip row for the
+// trailing three-dot button.
+function pillFooterHeight(options){
+var o=typeof options==="number"?{chips:options}:options||({});
+var chips=Math.max(0,Number(o.chips!==undefined?o.chips:o.count)||0);
+var perRow=Math.max(1,Number(o.perRow)||12);
+var rows=Math.max(1,Math.ceil(chips/perRow));
+return rows*26+(rows-1)*6;
+}
+// Height of the expanded Audio controls card from its sliders card, footer
+// chip rows, optional three-dot accordion and the shared bottom tab bar.
 function pillControlsHeight(options){
 var o=options||({});
-var heights=[30];
-if(o.hasSource===true)heights.push(30);
-if(o.brightness===true)heights.push(30);
-if(Number(o.footerCount)>0)heights.push(26);
-var widgets=Math.max(0,Number(o.widgetCount)||0);
-if(widgets>0){var rows=Math.ceil(widgets/12);heights.push(rows*26+(rows-1)*8)}
-if(o.tray===true)heights.push(28);
-var content=0,spacing=6;
-for(var i=0;i<heights.length;i++)content+=heights[i];
-content+=spacing*(heights.length-1);
-var top=14,dotGap=12,dotHeight=5,bottom=7;
-return Math.ceil(top+content+dotGap+dotHeight+bottom);
+var sliders=1+(o.hasSource===true?1:0)+(o.brightness===true?1:0);
+var slidersHeight=20+sliders*28+Math.max(0,sliders-1)*4;
+var footerHeight=Number(o.footerHeight);
+if(!(footerHeight>0)){
+var chips=(Number(o.footerCount)||0)+(Number(o.widgetCount)||0)+Math.max(0,Number(o.trayCount)||0);
+footerHeight=pillFooterHeight({chips:chips});
+}
+var total=14+slidersHeight+8+footerHeight+70;
+if(o.moreOpen===true)total+=8+146;
+return Math.ceil(total);
+}
+// Height of the System card: top icon row, stats card, opacity/glass card,
+// optional three-dot accordion and the shared bottom tab bar.
+function pillSystemHeight(options){
+var o=options||({});
+var total=14+36+8+100+8+72+70;
+if(o.moreOpen===true)total+=8+112;
+return total;
 }
