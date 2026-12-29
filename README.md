@@ -52,6 +52,11 @@ turns the pill, controls and menus into translucent glass at 30% opacity — see
   System monitor chip and a live TEMP tile; its CPU, RAM, TEMP and NET tiles
   open the menu with the existing fold animation. See
   [System monitor](#system-monitor).
+- A Storage menu inside the third (System) card's `⋯` overflow shows mounted
+  filesystems, capacity and usage, inode usage, swap and read-only/removable
+  flags, with an overall summary and warnings as disks fill. Open it from the
+  Storage row in `⋯`, or over IPC with `menu storage`. See
+  [Storage](#storage).
 - Notifications are handled inside the pill by a full `NotificationServer`
   replacement: incoming alerts expand the pill with the app icon, title, body
   and required action buttons; replacement updates refresh the same card; and
@@ -293,9 +298,11 @@ Hover the Island. Battery, Wi-Fi and Bluetooth shortcuts sit in the top-right
 corner; Clipboard, Weather, World clock and AI usage sit in the first-card
 footer. Each icon opens its own section, with one entry point per menu (the
 second card's Clipboard history and System monitor chips also open their pill
-menus). Battery shows details and power profiles; Wi-Fi lists nearby networks;
+menus, and the third card's `⋯` overflow opens Storage). Battery shows details
+and power profiles; Wi-Fi lists nearby networks;
 Bluetooth lists devices; Clipboard searches, previews and manages every copied
-entry; System monitor shows live metrics, open apps and processes; Weather
+entry; System monitor shows live metrics, open apps and processes; Storage
+lists filesystems, capacity, inodes and swap; Weather
 shows current conditions and forecast; World clock lists local and configured
 zones; AI usage lists provider records. The controls card keeps only
 the output, microphone and display sliders, so those controls are not repeated
@@ -466,6 +473,45 @@ Keyboard shortcuts inside the monitor:
 | `F5` or `Ctrl+R` | Refresh immediately |
 | `Esc` | Clear search, then close the menu |
 
+## Storage
+
+The Storage menu inside the pill is a local, read-only disk viewer. Open it from
+the Storage row in the third card's `⋯` overflow, or use the `menu storage` IPC
+route:
+
+```lua
+o.bind("SUPER + SHIFT + ALT + D", "Storage", "omarchy-shell io.github.kushalmeghani1644.island menu storage")
+```
+
+Opening it from the expanded System page uses the same 350ms fold-to-compact
+hand-off as the other hidden menus. The header repeats the overall usage and
+filesystem/mount counts, with refresh and close buttons.
+
+- **Summary.** The top card shows overall usage across unique filesystems
+  (so btrfs subvolume mounts are counted once), total/used/free space, swap
+  usage and the number of filesystems, mounts and warnings. Usage at 75% or
+  more is marked as a warning and 90% or more as critical.
+- **Filesystems.** Each row shows the mount point, usage percentage, device and
+  filesystem type, a usage bar, capacity/free space and inode usage when the
+  filesystem reports it. Read-only and removable mounts (under `/media` or
+  `/run/media`) carry badges. Root comes first; the list scrolls with the wheel
+  or keyboard.
+- **Probe.** `system.sh --storage` is a local-only read-only probe. It reads
+  `df -PT -B1`, `df -PT -i` and `/proc/mounts` for capacity, inodes, mount
+  options and removable flags, and `/proc/meminfo` for swap. Pseudo filesystems
+  (`tmpfs`, `devtmpfs`, `proc`, `sysfs`, `squashfs` and friends), transient
+  runtime mounts, snap/AppImage mounts and non-root overlay mounts are filtered
+  out. The menu refreshes every 10 seconds while open and on demand; no network
+  request is made.
+
+Keyboard shortcuts inside the storage menu:
+
+| Key | Action |
+|-----|--------|
+| `Up` / `Down`, `PgUp` / `PgDn`, `Home` / `End` | Move selection |
+| `F5` or `Ctrl+R` | Refresh immediately |
+| `Esc` | Close the menu |
+
 ## Weather, world clock and AI usage
 
 The first card's footer is the only place with weather, world-clock and
@@ -492,9 +538,9 @@ when they outgrow the card.
   its worst rate-limit meter and reset, or its prepaid balance/spend. It never
   starts a collector of its own.
 
-Moving from one of these menus (or battery/Wi‑Fi/Bluetooth/system monitor) to
-another uses the same 350ms hand-off as the rest of the Island: the card folds
-back to the compact pill, then opens the new menu.
+Moving from one of these menus (or battery/Wi‑Fi/Bluetooth/system
+monitor/storage) to another uses the same 350ms hand-off as the rest of the
+Island: the card folds back to the compact pill, then opens the new menu.
 
 The IPC routes are `menu weather`, `menu clocks` and `menu agents`, so they can
 be bound like the other menus:
@@ -749,7 +795,8 @@ typed). Omarchy command suggestions come from the local
 `omarchy commands --json` output. Nothing is sent while the launcher is closed.
 The system monitor reads only local `/proc`, `/sys/class/hwmon`,
 `/sys/class/thermal` and local `hyprctl clients` output, and never contacts the
-network. Notifications stay local: the history, live and quiet state files live
+network. The storage menu runs a local read-only `df` and `/proc` probe and
+never contacts the network. Notifications stay local: the history, live and quiet state files live
 under `~/.local/state/omarchy/notifications/`, text and codes are copied
 locally, and a link action opens a URL in your default browser only when you
 press its button.
@@ -758,7 +805,7 @@ press its button.
 
 ```sh
 omarchy plugin validate .
-/usr/lib/qt6/bin/qmllint -I /usr/share/omarchy/shell Main.qml LiquidGlass.qml ui/GlassSurface.qml ui/App.qml ui/IconBtn.qml ui/RoundChip.qml ui/SliderRow.qml ui/MenuRow.qml ui/GlassCard.qml ui/GlassSlider.qml ui/GlassButton.qml ui/GlassTabs.qml ui/GlassTabBar.qml ui/GlassAccordion.qml ui/GlassListRow.qml IslandClipboard.qml IslandNotifications.qml IslandConfirm.qml IslandSettings.qml IslandPageSystem.qml IslandPageControls.qml IslandPageNow.qml IslandSystem.qml IslandCore.js ClipboardModel.js NotificationModel.js BatteryModel.js IslandMenus.js LauncherModel.js ConfirmModel.js SystemModel.js
+/usr/lib/qt6/bin/qmllint -I /usr/share/omarchy/shell Main.qml LiquidGlass.qml ui/GlassSurface.qml ui/App.qml ui/IconBtn.qml ui/RoundChip.qml ui/SliderRow.qml ui/MenuRow.qml ui/GlassCard.qml ui/GlassSlider.qml ui/GlassButton.qml ui/GlassTabs.qml ui/GlassTabBar.qml ui/GlassAccordion.qml ui/GlassListRow.qml IslandClipboard.qml IslandNotifications.qml IslandConfirm.qml IslandSettings.qml IslandPageSystem.qml IslandPageControls.qml IslandPageNow.qml IslandSystem.qml IslandStorage.qml IslandCore.js ClipboardModel.js NotificationModel.js BatteryModel.js IslandMenus.js LauncherModel.js ConfirmModel.js SystemModel.js
 node --test tests/*.test.js
 ```
 

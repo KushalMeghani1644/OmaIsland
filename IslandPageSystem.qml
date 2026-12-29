@@ -26,7 +26,8 @@ Item {
   readonly property var moreRows: {
     var rows = [
       { glyph: "󰞅", label: strings.t("system.emoji"), action: "emoji" },
-      { glyph: "󰊄", label: strings.t("system.copyText"), action: "copyText" }
+      { glyph: "󰊄", label: strings.t("system.copyText"), action: "copyText" },
+      { glyph: "󰋊", label: strings.t("system.storage"), action: "storage" }
     ]
     var items = root ? (root.statusItems || []) : []
     var picked = ["dnd", "night", "awake", "rec"]
@@ -62,6 +63,7 @@ Item {
     else if (action === "clipboard") root.toggleSettingsMenu("clipboard")
     else if (action === "emoji") root.launch(["omarchy", "menu", "emoji"])
     else if (action === "copyText") root.launch(["omarchy", "capture", "text"])
+    else if (action === "storage") root.toggleSettingsMenu("storage")
   }
 
   // Top row: the six frequent shortcuts, then the three-dot overflow button.
@@ -401,7 +403,7 @@ Item {
     Grid {
       id: systemMoreGrid
       width: parent.width
-      height: 92
+      height: 124
       columns: 2
       columnSpacing: 6
       rowSpacing: 4
@@ -421,10 +423,7 @@ Item {
           accent: modelData.urgent === true && modelData.on === true ? root.urgent : root.accent
           tip: modelData.label
           onToggled: root.pressStatus(modelData.kind)
-          onHit: {
-            if (modelData.action === "emoji") islandPart.runAction("emoji")
-            else if (modelData.action === "copyText") islandPart.runAction("copyText")
-          }
+          onHit: islandPart.runAction(modelData.action)
         }
       }
     }

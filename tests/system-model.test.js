@@ -176,3 +176,114 @@ test("guards kills and formats system values", () => {
   assert.equal(System.formatCpu(0.24), "0.2%")
   assert.equal(System.formatCpu(12.6), "13%")
 })
+
+test("parses storage snapshots, normalizes rows and sorts root first", () => {
+  const raw = {
+    ts: 123,
+    swap: { total: 1000, free: 250 },
+    mounts: [
+      {
+        device: "/dev/sda2", type: "ext4", total: 1000, used: 600, available: 400, percent: 60,
+        readOnly: false, removable: false, mount: "/home",
+        inodes: { total: 100, used: 90, available: 10, percent: 90 }
+      },
+      {
+        device: "/dev/sda1", type: "vfat", total: 500, used: 100, available: 400, percent: 20,
+        readOnly: "true", removable: 1, mount: "/boot", inodes: null
+      },
+      {
+        device: "/dev/mapper/root", type: "btrfs", total: 2000, used: 1000, available: 1000, percent: 50,
+        readOnly: false, removable: false, mount: "/", inodes: { total: 0, used: 0, available: 0, percent: 0 }
+      },
+      {
+        device: "/dev/mapper/root", type: "btrfs", total: 2000, used: 1000, available: 1000, percent: 50,
+        readOnly: false, removable: false, mount: "/var/log", inodes: null
+      },
+      { device: "/dev/sdb1", type: "ext4", total: 200, used: 50, available: 150, mount: "/mnt/fallback" },
+      { mount: "" },
+      null
+    ]
+  }
+  const snapshot = System.parseStorage(JSON.stringify(raw))
+  assert.ok(snapshot)
+  assert.equal(snapshot.ts, 123)
+  assert.deepEqual(snapshot.mounts.map(row => row.mount), ["/", "/boot", "/home", "/mnt/fallback", "/var/log"])
+  assert.equal(snapshot.mounts[1].readOnly, true)
+  assert.equal(snapshot.mounts[1].removable, true)
+  assert.equal(snapshot.mounts[0].inodes, null)
+  assert.equal(snapshot.mounts[2].inodes.percent, 90)
+  assert.deepEqual(snapshot.mounts[3], {
+    device: "/dev/sdb1",
+    mount: "/mnt/fallback",
+    type: "ext4",
+    total: 200,
+    used: 50,
+    available: 150,
+    percent: 25,
+    inodes: null,
+    readOnly: false,
+    removable: false
+  })
+  assert.deepEqual(snapshot.swap, { total: 1000, used: 750, free: 250, percent: 75 })
+  assert.equal(System.parseStorage("{nope"), null)
+  assert.equal(System.parseStorage(null), null)
+  assert.equal(System.parseStorage({ mounts: "nope" }), null)
+})
+
+test("summarizes unique filesystems, swap and warning counts", () => {
+  const snapshot = System.parseStorage({
+    ts: 10,
+    swap: { total: 1000, used: 250, free: 750, percent: 25 },
+    mounts: [
+      { device: "/dev/mapper/root", type: "btrfs", total: 2000, used: 1000, available: 1000, percent: 50, mount: "/", inodes: null },
+      { device: "/dev/mapper/root", type: "btrfs", total: 2000, used: 1000, available: 1000, percent: 50, mount: "/var/log", inodes: null },
+      {
+        device: "/dev/sda1", type: "vfat", total: 500, used: 100, available: 400, percent: 20, mount: "/boot",
+        inodes: null
+      },
+      {
+        device: "/dev/sda2", type: "ext4", total: 1000, used: 800, available: 200, percent: 80, mount: "/home",
+        inodes: { total: 100, used: 95, available: 5, percent: 95 }
+      },
+      {
+        device: "/dev/sdc1", type: "xfs", total: 300, used: 30, available: 270, percent: 10, mount: "/mnt/data",
+        inodes: null
+      }
+    ]
+  })
+  const summary = System.storageSummary(snapshot.mounts, snapshot.swap)
+  assert.equal(summary.mountCount, 5)
+  assert.equal(summary.filesystemCount, 4)
+  assert.equal(summary.total, 3800)
+  assert.equal(summary.used, 1930)
+  assert.equal(summary.available, 1870)
+  assert.equal(summary.percent, 51)
+  assert.equal(summary.warningCount, 1)
+  assert.equal(summary.swap.percent, 25)
+
+  assert.equal(System.storageLevel(0), "ok")
+  assert.equal(System.storageLevel(74), "ok")
+  assert.equal(System.storageLevel(75), "warning")
+  assert.equal(System.storageLevel(89), "warning")
+  assert.equal(System.storageLevel(90), "critical")
+  assert.equal(System.storageLevel(undefined), "ok")
+
+  assert.equal(System.storageSummary([], null).filesystemCount, 0)
+  assert.equal(System.storageSummary(null, null).percent, 0)
+})
+
+test("formats storage sizes and inode counts", () => {
+  assert.equal(System.formatStorageSize(0), "0 B")
+  assert.equal(System.formatStorageSize(1023), "1023 B")
+  assert.equal(System.formatStorageSize(1024), "1 KB")
+  assert.equal(System.formatStorageSize(1048576), "1 MB")
+  assert.equal(System.formatStorageSize(10 * 1048576), "10 MB")
+  assert.equal(System.formatStorageSize(1073741824), "1.0 GB")
+  assert.equal(System.formatStorageSize(1.5 * 1073741824), "1.5 GB")
+  assert.equal(System.formatStorageSize(2 * 1099511627776), "2.0 TB")
+  assert.equal(System.formatCount(-5), "0")
+  assert.equal(System.formatCount(999), "999")
+  assert.equal(System.formatCount(1000), "1.0K")
+  assert.equal(System.formatCount(1500), "1.5K")
+  assert.equal(System.formatCount(2.5e9), "2.5B")
+})

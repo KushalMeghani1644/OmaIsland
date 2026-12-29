@@ -84,3 +84,56 @@ test("system monitor copy is complete in the English catalog", () => {
     assert.equal(typeof strings[key].other, "string", `missing ${key}.other`)
   }
 })
+
+test("system.sh --storage reports mounted filesystems and swap in a parseable snapshot", () => {
+  const snapshot = probe("--storage")
+  assert.ok(Number.isFinite(snapshot.ts) && snapshot.ts > 0)
+  assert.equal(typeof snapshot.swap, "object")
+  assert.ok(snapshot.swap !== null)
+  for (const key of ["total", "used", "free", "percent"]) {
+    assert.ok(Number.isFinite(snapshot.swap[key]), `swap.${key}`)
+  }
+  assert.ok(snapshot.swap.total >= 0 && snapshot.swap.used >= 0 && snapshot.swap.free >= 0)
+  assert.equal(snapshot.swap.used + snapshot.swap.free, snapshot.swap.total)
+  assert.ok(snapshot.swap.percent >= 0 && snapshot.swap.percent <= 100)
+  assert.ok(Array.isArray(snapshot.mounts))
+  assert.ok(snapshot.mounts.some(mount => mount.mount === "/"))
+  for (const mount of snapshot.mounts) {
+    assert.equal(typeof mount.device, "string")
+    assert.equal(typeof mount.mount, "string")
+    assert.ok(mount.mount.length > 0)
+    assert.equal(typeof mount.type, "string")
+    assert.ok(!/^(tmpfs|devtmpfs|proc|sysfs|efivarfs|squashfs)$/.test(mount.type), `pseudo fs leaked: ${mount.type}`)
+    for (const key of ["total", "used", "available", "percent"]) {
+      assert.ok(Number.isFinite(mount[key]) && mount[key] >= 0, `mount.${key}`)
+    }
+    assert.ok(mount.percent <= 100)
+    assert.equal(typeof mount.readOnly, "boolean")
+    assert.equal(typeof mount.removable, "boolean")
+    assert.ok(mount.inodes === null || (Number.isFinite(mount.inodes.used) && Number.isFinite(mount.inodes.percent)))
+  }
+  const parsed = System.parseStorage(snapshot)
+  assert.ok(parsed)
+  assert.equal(parsed.mounts[0].mount, "/")
+  const summary = System.storageSummary(parsed.mounts, parsed.swap)
+  assert.ok(summary.filesystemCount > 0)
+  assert.ok(summary.total > 0)
+})
+
+test("storage copy is complete in the English catalog", () => {
+  const strings = JSON.parse(readFileSync(join(root, "i18n", "en.json"), "utf8"))
+  for (const key of [
+    "system.storage", "storage.title", "storage.loading", "storage.error",
+    "storage.empty", "storage.refresh", "storage.used", "storage.free",
+    "storage.total", "storage.swap", "storage.noSwap", "storage.inodes",
+    "storage.noInodes", "storage.readOnly", "storage.removable",
+    "storage.hint", "storage.usage", "storage.usageLabel"
+  ]) {
+    assert.equal(typeof strings[key], "string", `missing ${key}`)
+    assert.ok(strings[key].trim().length > 0, `empty ${key}`)
+  }
+  for (const key of ["storage.filesystems", "storage.count", "storage.warnings"]) {
+    assert.equal(typeof strings[key].one, "string", `missing ${key}.one`)
+    assert.equal(typeof strings[key].other, "string", `missing ${key}.other`)
+  }
+})
