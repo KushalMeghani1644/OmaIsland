@@ -548,7 +548,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
   readonly property real controlsFooterHeight: IslandCore.pillFooterHeight({ chips: root.controlsFooterChips })
   readonly property real maxCardH: 246; readonly property real systemMenuHeight: 380; readonly property real storageMenuHeight: 380; readonly property real timerMenuHeight: 248; readonly property real notifMenuWidth: 540; readonly property real notifMenuHeight: 440;
   readonly property real nowHeight: IslandCore.pillNowHeight({ hasMedia: root.hasMedia })
-  readonly property real controlsHeight: IslandCore.pillControlsHeight({ hasSource: root.source !== null, brightness: root.brightnessAvailable, footerHeight: root.controlsFooterHeight, moreOpen: root.controlsMoreOpen })
+  readonly property real controlsHeight: IslandCore.pillControlsHeight({ hasSource: root.source !== null, brightness: root.brightnessAvailable, footerHeight: root.controlsFooterHeight, moreOpen: root.controlsMoreOpen }) + (root.controlsMoreOpen ? 32 : 0)
   readonly property real systemHeight: IslandCore.pillSystemHeight({ moreOpen: root.systemMoreOpen })
   readonly property var tabBarTabs: {
     var tabs = [

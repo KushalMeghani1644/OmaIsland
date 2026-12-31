@@ -21,7 +21,8 @@ Item {
     { glyph: root && root.weatherReport ? root.weatherReport.glyph : "󰖐", label: strings.t("weather.title"), action: "weather" },
     { glyph: "󰥔", label: strings.t("clocks.title"), action: "clocks" },
     { glyph: "󱚣", label: strings.t("agents.title"), action: "agents" },
-    { glyph: "", label: strings.t("terminal.title"), action: "terminal" }
+    { glyph: "", label: strings.t("terminal.title"), action: "terminal" },
+    { glyph: "󰔛", label: "Timer", action: "timer" }
   ]
 
   opacity: active ? 1 : 0
@@ -31,6 +32,7 @@ Item {
   function runShortcut(action) {
     if (!root) return
     if (action === "terminal") root.openTerminal()
+    else if (action === "timer") root.openTimerMenu()
     else root.toggleSettingsMenu(action)
   }
 
@@ -257,7 +259,7 @@ Item {
       Grid {
         id: controlsShortcutGrid
         width: parent.width
-        height: 92
+        height: Math.max(92, Math.ceil(islandPart.shortcutRows.length / 2) * 28 + Math.max(0, Math.ceil(islandPart.shortcutRows.length / 2) - 1) * 4)
         columns: 2
         columnSpacing: 6
         rowSpacing: 4
@@ -266,7 +268,7 @@ Item {
           model: islandPart.shortcutRows
           delegate: GlassListRow {
             required property var modelData
-            width: (controlsShortcutGrid.width - controlsShortcutGrid.columnSpacing) / 2
+            width: modelData.action === "timer" ? controlsShortcutGrid.width : (controlsShortcutGrid.width - controlsShortcutGrid.columnSpacing) / 2
             glyph: modelData.glyph
             label: modelData.label
             showArrow: true
