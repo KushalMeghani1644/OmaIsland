@@ -531,6 +531,193 @@ for(var k=0;k<widths.length;k++)total+=widths[k];
 if(widths.length>1)total+=spacing*(widths.length-1);
 return{width:Math.ceil(total),contentWidth:Math.ceil(total-padding*2)};
 }
+// Idle pill state layout: the pill grows for media, charging and active
+// toggles, and splits into at most two capsules: a primary pill plus one
+// compact companion capsule for a running timer, a background terminal, and/or
+// a mini visualizer when charging takes the primary slot while media plays.
+// No divider is drawn inside the combined companion capsule.
+function pillIdleLayout(measure, options){
+var o=options||({});
+var gap=8,height=32,pad=18,sidePad=12,spacing=10,sideSpacing=8;
+function textWidth(role,text){return Math.ceil(pillTextWidth(measure,role,text))}
+function glyphWidth(glyph){return textWidth("glyph",glyph)}
+var charging=o.charging===true;
+var media=o.hasMedia===true;
+var terminal=o.terminal===true;
+var timer=o.timer===true;
+var mediaTitle=o.mediaTitle===undefined||o.mediaTitle===null?"":String(o.mediaTitle);
+var mediaTime=o.mediaTime===undefined||o.mediaTime===null?"":String(o.mediaTime);
+var clockText=o.clockText===undefined||o.clockText===null?"":String(o.clockText);
+var pctText=o.percentText===undefined||o.percentText===null?"":String(o.percentText);
+var timerText=o.timerText===undefined||o.timerText===null?"":String(o.timerText);
+var privacy=Array.isArray(o.privacyGlyphs)?o.privacyGlyphs:[];
+var status=Array.isArray(o.statusGlyphs)?o.statusGlyphs:[];
+var toggles=Array.isArray(o.toggleChips)?o.toggleChips:[];
+function toggleItems(){
+var out=[];
+for(var i=0;i<toggles.length;i++){
+var chip=toggles[i]||({});
+var label=String(chip.label||"");
+var labelWidth=label!==""?Math.min(72,textWidth("action",label)):0;
+var glyphW=glyphWidth(chip.glyph||"");
+out.push({type:"toggleChip",kind:String(chip.kind||""),glyph:String(chip.glyph||""),text:label,width:labelWidth>0?7+glyphW+4+labelWidth+7:6+glyphW+6})
+}
+return out
+}
+function glyphItems(){
+var out=[];
+for(var i=0;i<privacy.length;i++)out.push({type:"privacyGlyph",glyph:String(privacy[i]),width:glyphWidth(privacy[i])});
+for(var j=0;j<status.length;j++)out.push({type:"statusGlyph",glyph:String(status[j]),width:glyphWidth(status[j])});
+return out
+}
+function segment(kind,padding,segmentSpacing,items){
+var width=padding*2;
+for(var i=0;i<items.length;i++)width+=items[i].width;
+if(items.length>1)width+=segmentSpacing*(items.length-1);
+return{kind:kind,padding:padding,spacing:segmentSpacing,width:Math.ceil(width),items:items}
+}
+function visualizerItem(){return{type:"visualizer",width:16}}
+function titleItem(text,cap){var width=Math.min(cap,textWidth("body",text));return width>0?{type:"title",text:text,width:width}:null}
+var segments=[],primaryItems=[];
+primaryItems.push({type:"clock",text:clockText,width:textWidth("base",clockText)});
+if(charging){
+primaryItems.push({type:"chargeRing",glyph:"",width:24});
+if(pctText!=="")primaryItems.push({type:"percent",text:pctText,width:textWidth("base",pctText)});
+primaryItems=primaryItems.concat(toggleItems(),glyphItems());
+segments.push(segment("charging",pad,spacing,primaryItems));
+}else if(media){
+primaryItems.push(visualizerItem());
+var mediaTitleItem=titleItem(mediaTitle,140);
+if(mediaTitleItem)primaryItems.push(mediaTitleItem);
+if(mediaTime!=="")primaryItems.push({type:"mediaTime",text:mediaTime,width:Math.min(96,textWidth("powerSub",mediaTime))});
+primaryItems=primaryItems.concat(toggleItems(),glyphItems());
+segments.push(segment("media",pad,spacing,primaryItems));
+}else{
+primaryItems=primaryItems.concat(toggleItems(),glyphItems());
+segments.push(segment("compact",pad,spacing,primaryItems));
+}
+var companionItems=[];
+var companionKinds=[];
+if(charging&&media){
+companionItems.push(visualizerItem());
+companionKinds.push("mediaMini");
+}
+if(timer){
+companionItems.push({type:"timerGlyph",glyph:"󰔛",width:Math.max(12,glyphWidth("󰔛"))});
+if(timerText!=="")companionItems.push({type:"timerText",text:timerText,width:textWidth("base",timerText)});
+companionKinds.push("timer");
+}
+if(terminal){
+companionItems.push({type:"terminalGlyph",glyph:"",width:Math.max(12,glyphWidth(""))});
+companionKinds.push("terminal");
+}
+if(companionItems.length>0){
+var companionKind=companionKinds.length===1?companionKinds[0]:"companion";
+segments.push(segment(companionKind,sidePad,sideSpacing,companionItems));
+}
+var total=0;
+for(var s=0;s<segments.length;s++)total+=segments[s].width;
+if(segments.length>1)total+=gap*(segments.length-1);
+var companion=segments.length>1?segments[1]:null;
+return{width:Math.ceil(total),height:height,gap:gap,split:segments.length>1,segments:segments,primaryKind:segments[0].kind,primaryWidth:segments[0].width,companionKind:companion?companion.kind:"",companionWidth:companion?companion.width:0,companionItems:companion?companion.items:[],charging:charging,media:media,timer:timer,terminal:terminal}
+}
+// Decide whether the idle pill should auto-hide based on actual window geometry.
+// Small floating/pinned windows away from the top pill (e.g. a bottom dictation
+// status pill) do not hide the island; fullscreen, wide/tiled windows, and
+// windows overlapping the pill's top-center clearance zone do.
+function pillObstructed(options){
+var o=options||({});
+var monitor=o.monitor||null;
+var windows=Array.isArray(o.windows)?o.windows:[];
+if(windows.length===0)return false;
+var monX=monitor&&isFinite(Number(monitor.x))?Number(monitor.x):0;
+var monY=monitor&&isFinite(Number(monitor.y))?Number(monitor.y):0;
+var monW=monitor&&isFinite(Number(monitor.width))?Number(monitor.width):0;
+var monH=monitor&&isFinite(Number(monitor.height))?Number(monitor.height):0;
+var pillTop=isFinite(Number(o.pillTop))?Number(o.pillTop):4;
+var pillHeight=isFinite(Number(o.pillHeight))?Number(o.pillHeight):32;
+var pillWidth=isFinite(Number(o.pillWidth))&&Number(o.pillWidth)>0?Number(o.pillWidth):180;
+var margin=isFinite(Number(o.margin))&&Number(o.margin)>=0?Number(o.margin):16;
+var widthRatio=isFinite(Number(o.widthRatio))&&Number(o.widthRatio)>0?Number(o.widthRatio):0.75;
+var pillLeft=monW>0?monX+(monW-pillWidth)/2-margin:0;
+var pillRight=monW>0?monX+(monW+pillWidth)/2+margin:0;
+var pillBottom=monY+pillTop+pillHeight+margin;
+for(var i=0;i<windows.length;i++){
+var w=windows[i];
+if(!w)continue;
+if(w.mapped===false||w.hidden===true||w.visible===false)continue;
+var fs=Number(w.fullscreen)||0;
+var fsc=Number(w.fullscreenClient)||0;
+if(fs>0||fsc>0)return true;
+var at=Array.isArray(w.at)&&w.at.length>=2?w.at:null;
+var size=Array.isArray(w.size)&&w.size.length>=2?w.size:null;
+if(!at||!size){
+if(monW<=0)return true;
+if(w.floating===true)continue;
+return true;
+}
+var wx=Number(at[0]),wy=Number(at[1]),ww=Number(size[0]),wh=Number(size[1]);
+if(!isFinite(wx)||!isFinite(wy)||!isFinite(ww)||!isFinite(wh)||ww<=0||wh<=0)continue;
+if(monW>0&&ww>=monW*widthRatio)return true;
+if(monW>0&&monH>0){
+var overlapsX=wx<pillRight&&wx+ww>pillLeft;
+var overlapsY=wy<pillBottom&&wy+wh>monY;
+if(overlapsX&&overlapsY)return true;
+}else{
+return true;
+}
+}
+return false;
+}
+function hyprlandPillObstructed(root,env){
+try{
+var Hyprland=env?env.Hyprland:null;
+if(!Hyprland)return false;
+var monitor=Hyprland.focusedMonitor||null;
+if(!monitor&&env.Quickshell&&env.Quickshell.screens&&env.Quickshell.screens.length>0&&Hyprland.monitorFor)monitor=Hyprland.monitorFor(env.Quickshell.screens[0]);
+var ws=monitor&&monitor.activeWorkspace?monitor.activeWorkspace:Hyprland.focusedWorkspace;
+if(!ws)return false;
+var monIpc=monitor&&monitor.lastIpcObject?monitor.lastIpcObject:null;
+var scale=monitor&&Number(monitor.scale)>0?Number(monitor.scale):1;
+var rawW=monIpc&&Number(monIpc.width)>0?Number(monIpc.width):(monitor&&Number(monitor.width)>0?Number(monitor.width):0);
+var rawH=monIpc&&Number(monIpc.height)>0?Number(monIpc.height):(monitor&&Number(monitor.height)>0?Number(monitor.height):0);
+var transform=monIpc&&isFinite(Number(monIpc.transform))?Number(monIpc.transform):0;
+var odd=transform%2===1;
+var monW=(odd?rawH:rawW)/scale;
+var monH=(odd?rawW:rawH)/scale;
+var monX=monIpc&&isFinite(Number(monIpc.x))?Number(monIpc.x):(monitor&&isFinite(Number(monitor.x))?Number(monitor.x):0);
+var monY=monIpc&&isFinite(Number(monIpc.y))?Number(monIpc.y):(monitor&&isFinite(Number(monitor.y))?Number(monitor.y):0);
+var monId=monIpc&&monIpc.id!==undefined?Number(monIpc.id):(monitor&&monitor.id!==undefined?Number(monitor.id):-1);
+var wsName=String(ws.name||"");
+var wsId=ws.id!==undefined?Number(ws.id):NaN;
+var special=monIpc&&monIpc.specialWorkspace?monIpc.specialWorkspace:null;
+var specialName=special&&special.name?String(special.name):"";
+var list=Hyprland.toplevels&&Hyprland.toplevels.values?Hyprland.toplevels.values:(ws.toplevels&&ws.toplevels.values?ws.toplevels.values:[]);
+var windows=[];
+for(var i=0;i<list.length;i++){
+var t=list[i];
+if(!t)continue;
+var ipc=t.lastIpcObject||null;
+var tws=t.workspace||(ipc&&ipc.workspace?ipc.workspace:null);
+var tWsName=tws&&tws.name!==undefined?String(tws.name):"";
+var tWsId=tws&&tws.id!==undefined?Number(tws.id):NaN;
+var onActive=wsName!==""&&tWsName===wsName||isFinite(wsId)&&isFinite(tWsId)&&tWsId===wsId;
+var onSpecial=specialName!==""&&tWsName===specialName;
+var pinnedSameMon=ipc&&ipc.pinned===true&&(monId<0||Number(ipc.monitor)===monId);
+if(!onActive&&!onSpecial&&!pinnedSameMon)continue;
+windows.push(ipc||{mapped:true,hidden:false,visible:true});
+}
+return pillObstructed({
+monitor:{x:monX,y:monY,width:monW,height:monH},
+windows:windows,
+pillTop:root.topGap,
+pillHeight:root.compactH,
+pillWidth:root.idleLayout?root.idleLayout.width:root.compactW,
+margin:16,
+widthRatio:0.75
+});
+}catch(e){return false}
+}
 // Height of the expanded Now Playing card: artwork/transport row, seek block,
 // page padding and the shared bottom tab bar. Without media the centered
 // clock uses the shorter card.
