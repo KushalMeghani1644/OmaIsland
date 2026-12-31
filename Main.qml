@@ -818,7 +818,31 @@ Item { id: root; property var shell: null; property var manifest: null; property
     Item { id: hitZone; readonly property bool wide: root.hovered||root.settingsMenuOpen||root.trayMenuOpen||root.forcedOpen||root.launcherOpen||root.terminalOpen||root.confirmOpen
       readonly property real spanW: root.terminalOpen?root.terminalWidth:root.launcherOpen?root.launcherWidth:root.settingsMenuOpen&&root.settingsFocus==="notifications"?root.notifMenuWidth:root.maxCardW
       readonly property real spanH: root.terminalOpen?root.terminalHeight:root.launcherOpen?root.launcherHeight:root.settingsMenuOpen&&root.settingsFocus==="system"?root.systemMenuHeight:root.settingsMenuOpen&&root.settingsFocus==="storage"?root.storageMenuHeight:root.settingsMenuOpen&&root.settingsFocus==="notifications"?root.notifMenuHeight:root.expanded?Math.max(root.maxCardH,root.targetH):root.maxCardH; x: wide?(parent.width-spanW)/2-root.hoverMargin:pill.x; y: 0; width: wide?spanW+2*root.hoverMargin:(pill.width+(root.idleSplitActive?root.idleLayout.gap+companionPill.width:0))
-      height: wide?root.topGap+spanH+root.hoverMargin:pill.y+pill.height; HoverHandler { id: islandHover; Component.onCompleted: parent=win.contentItem; onHoveredChanged: { if(hovered){leaveTimer.stop();root.forcedOpen=false;root.hovered=true}else{leaveTimer.restart()} } } }
+      height: wide?root.topGap+spanH+root.hoverMargin:pill.y+pill.height
+      HoverHandler { id: islandHover; Component.onCompleted: parent=win.contentItem
+        function overMainPill() {
+          if (!root.idleSplitActive) return true
+          return point.position.x <= pill.x + pill.width + 2
+        }
+        onHoveredChanged: {
+          if (hovered) {
+            leaveTimer.stop()
+            if (root.expanded || overMainPill()) {
+              root.forcedOpen = false
+              root.hovered = true
+            }
+          } else {
+            leaveTimer.restart()
+          }
+        }
+        onPointChanged: {
+          if (hovered && !root.hovered && !root.expanded && overMainPill()) {
+            leaveTimer.stop()
+            root.forcedOpen = false
+            root.hovered = true
+          }
+        }
+      } }
     Rectangle { id: pill
       readonly property real groupOffset: root.idleSplitActive ? -(root.idleLayout.companionWidth + root.idleLayout.gap) / 2 : 0
       anchors.horizontalCenter: parent.horizontalCenter
@@ -1091,7 +1115,8 @@ Item { id: root; property var shell: null; property var manifest: null; property
       opacity: shown ? 1 : 0
       visible: opacity > 0.01
       transformOrigin: Item.Left
-      scale: shown ? 1.0 : 0.48
+      scale: shown ? (companionHover.hovered ? 1.05 : 1.0) : 0.48
+      HoverHandler { id: companionHover }
       readonly property rect backdropRect: Qt.rect(
         companionPill.x / Math.max(1, win.width),
         companionPill.y / Math.max(1, win.height),
