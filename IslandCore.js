@@ -557,10 +557,7 @@ function toggleItems(){
 var out=[];
 for(var i=0;i<toggles.length;i++){
 var chip=toggles[i]||({});
-var label=String(chip.label||"");
-var labelWidth=label!==""?Math.min(72,textWidth("action",label)):0;
-var glyphW=glyphWidth(chip.glyph||"");
-out.push({type:"toggleChip",kind:String(chip.kind||""),glyph:String(chip.glyph||""),text:label,width:labelWidth>0?7+glyphW+4+labelWidth+7:6+glyphW+6})
+out.push({type:"toggleChip",kind:String(chip.kind||""),glyph:String(chip.glyph||""),text:String(chip.label||""),width:22})
 }
 return out
 }

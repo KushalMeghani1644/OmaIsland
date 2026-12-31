@@ -524,7 +524,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
   readonly property string idlePercentText: root.batteryPresent?Math.round(root.batteryFraction*100)+"%":""
   readonly property string idleMediaTime: root.hasMedia?(root.len>0?root.fmt(root.pos)+" / "+root.fmt(root.len):root.pos>0?root.fmt(root.pos):""):""
   readonly property var idleToggleItems: root.statusItems.filter(function(i){return i.on&&(i.kind==="night"||i.kind==="awake"||i.kind==="dnd"||i.kind==="rec")})
-  readonly property var idleToggleChips: root.idleToggleItems.map(function(i){return {kind:i.kind,glyph:i.glyph,label:i.kind==="dnd"?"DND":i.kind==="rec"?"Rec":i.label,urgent:i.urgent}})
+  readonly property var idleToggleChips: root.idleToggleItems.map(function(i){return {kind:i.kind,glyph:i.glyph,label:i.label,urgent:i.urgent}})
   readonly property var idleTrailingStatusItems: root.statusItems.filter(function(i){return i.on&&!(i.kind==="night"||i.kind==="awake"||i.kind==="dnd"||i.kind==="rec")})
   readonly property var idleLayout: IslandCore.pillIdleLayout(pillTextWidth,{
     charging:root.idleCharging,
@@ -824,7 +824,8 @@ Item { id: root; property var shell: null; property var manifest: null; property
       height: wide?root.topGap+spanH+root.hoverMargin:pill.y+pill.height; HoverHandler { id: islandHover; Component.onCompleted: parent=win.contentItem; onHoveredChanged: { if(hovered){leaveTimer.stop();root.forcedOpen=false;root.hovered=true}else{leaveTimer.restart()} } } }
     Rectangle { id: pill
       readonly property real groupOffset: root.idleSplitActive ? -(root.idleLayout.companionWidth + root.idleLayout.gap) / 2 : 0
-      x: (parent.width - width) / 2 + groupOffset
+      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.horizontalCenterOffset: groupOffset
       y: root.tucked?root.tuckedPeek-root.compactH:root.topGap; color: root.liquidGlassActive?"transparent":root.surfaceColor; clip: true; width: root.targetW; height: root.targetH
       radius: Math.min(root.targetH/2,28)
       readonly property bool animate: Style.duration(1) > 0
@@ -848,12 +849,13 @@ Item { id: root; property var shell: null; property var manifest: null; property
       Behavior on ptrActive { enabled: pill.animate; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
       Behavior on glowAmount { enabled: pill.animate; NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
       Behavior on expandedAmount { enabled: pill.animate; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-      // Out-of-phase droplet springs (inspired by liquidglass.onemorethink.dev HOVER_X / HOVER_Y).
-      Behavior on x { enabled: pill.animate; SpringAnimation { spring: 6.2; damping: 0.52; epsilon: 0.3 } }
-      Behavior on y { enabled: pill.animate; SpringAnimation { spring: 6.2; damping: 0.56; epsilon: 0.3 } }
-      Behavior on width { enabled: pill.animate; SpringAnimation { spring: 6.4; damping: 0.52; epsilon: 0.3 } }
-      Behavior on height { enabled: pill.animate; SpringAnimation { spring: 4.9; damping: 0.44; epsilon: 0.3 } }
-      Behavior on radius { enabled: pill.animate; SpringAnimation { spring: 5.8; damping: 0.58; epsilon: 0.25 } }
+      // Anchored dead-center so width springs never cause horizontal drift.
+      // Only horizontalCenterOffset springs when splitting/merging a companion capsule.
+      Behavior on anchors.horizontalCenterOffset { enabled: pill.animate; SpringAnimation { spring: 6.2; damping: 0.64; epsilon: 0.25 } }
+      Behavior on y { enabled: pill.animate; SpringAnimation { spring: 6.0; damping: 0.64; epsilon: 0.25 } }
+      Behavior on width { enabled: pill.animate; SpringAnimation { spring: 6.2; damping: 0.62; epsilon: 0.25 } }
+      Behavior on height { enabled: pill.animate; SpringAnimation { spring: 5.4; damping: 0.60; epsilon: 0.25 } }
+      Behavior on radius { enabled: pill.animate; SpringAnimation { spring: 6.0; damping: 0.66; epsilon: 0.2 } }
       HoverHandler {
         id: pillPtrHover
         onPointChanged: {
@@ -893,8 +895,8 @@ Item { id: root; property var shell: null; property var manifest: null; property
         readonly property bool card3: root.takeover===""&&root.expanded&&!cardsHidden&&root.page===3
         Row { id: idlePrimaryRow; anchors.centerIn: parent; spacing: 10; opacity: view.idle?1:0; visible: opacity>0
           scale: view.idle ? 1.0 : 0.94
-          Behavior on opacity { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
-          Behavior on scale { enabled: pill.animate; SpringAnimation { spring: 6.2; damping: 0.56; epsilon: 0.005 } }
+          Behavior on opacity { NumberAnimation { duration: Style.duration(view.idle ? 180 : 100); easing.type: Easing.OutCubic } }
+          Behavior on scale { enabled: pill.animate; SpringAnimation { spring: 6.2; damping: 0.64; epsilon: 0.005 } }
           T { text: Qt.formatTime(clock.date,"h:mm AP"); color: root.fg; font: pill.baseFont; anchors.verticalCenter: parent.verticalCenter }
           // Inline charging state: ring + bolt + percentage.
           Item { id: idleChargeRing; visible: root.idleCharging; width: 24; height: 24; anchors.verticalCenter: parent.verticalCenter
@@ -929,22 +931,19 @@ Item { id: root; property var shell: null; property var manifest: null; property
                 NumberAnimation { to: 3; duration: modelData*.9; easing.type: Easing.InOutSine } } } } }
           T { visible: root.hasMedia&&!root.idleCharging; width: Math.min(140,Math.ceil(root.pillTextWidth("body",text))); text: root.hasMedia?String(root.player.trackTitle||""):""; elide: Text.ElideRight; color: root.fg; anchors.verticalCenter: parent.verticalCenter }
           T { visible: root.hasMedia&&!root.idleCharging&&root.idleMediaTime!==""; width: Math.min(96,Math.ceil(root.pillTextWidth("powerSub",text))); text: root.idleMediaTime; elide: Text.ElideRight; color: root.dim; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
-          // Active toggle chips (night light, stay awake, DND, recording).
+          // Sleek circular icon badges for active toggles (night light, stay awake, DND, recording).
           Repeater { model: root.idleToggleChips; delegate: Rectangle {
             required property var modelData
-            readonly property real labelW: Math.min(72, Math.ceil(root.pillTextWidth("action", modelData.label || "")))
-            readonly property real glyphW: Math.ceil(root.pillTextWidth("glyph", modelData.glyph || ""))
-            width: labelW > 0 ? 7 + glyphW + 4 + labelW + 7 : 6 + glyphW + 6
-            height: 20; radius: 10; anchors.verticalCenter: parent.verticalCenter
-            color: modelData.urgent ? Qt.rgba(root.urgent.r,root.urgent.g,root.urgent.b,0.22) : Qt.rgba(root.accent.r,root.accent.g,root.accent.b,0.18)
-            border.width: 1
-            border.color: modelData.urgent ? Qt.rgba(root.urgent.r,root.urgent.g,root.urgent.b,0.42) : Qt.rgba(root.accent.r,root.accent.g,root.accent.b,0.34)
-            scale: toggleChipMouse.pressed ? 0.92 : (toggleChipMouse.containsMouse ? 1.04 : 1.0)
-            Behavior on scale { enabled: pill.animate; SpringAnimation { spring: 7.0; damping: 0.48; epsilon: 0.004 } }
-            Row { anchors.centerIn: parent; spacing: 4
-              G { text: modelData.glyph; color: modelData.urgent?root.urgent:root.accent; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
-              T { visible: parent.parent.labelW>0; width: parent.parent.labelW; text: modelData.label||""; elide: Text.ElideRight; color: modelData.urgent?root.urgent:root.fg; font.pixelSize: 10; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
-            }
+            readonly property color badgeColor: modelData.urgent ? root.urgent : (modelData.kind==="night" ? root.orange : modelData.kind==="awake" ? root.yellow : root.accent)
+            width: 22; height: 22; radius: 11; anchors.verticalCenter: parent.verticalCenter
+            color: Qt.rgba(badgeColor.r, badgeColor.g, badgeColor.b, toggleChipMouse.containsMouse ? 0.28 : 0.16)
+            scale: toggleChipMouse.pressed ? 0.88 : (toggleChipMouse.containsMouse ? 1.08 : 1.0)
+            Behavior on color { ColorAnimation { duration: Style.duration(140) } }
+            Behavior on scale { enabled: pill.animate; SpringAnimation { spring: 7.2; damping: 0.52; epsilon: 0.004 } }
+            G { anchors.centerIn: parent; text: modelData.glyph; color: parent.badgeColor; font.pixelSize: 12
+              SequentialAnimation on opacity { running: modelData.kind==="rec"&&view.idle; loops: Animation.Infinite
+                NumberAnimation { to: 0.45; duration: 750; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 1.0; duration: 750; easing.type: Easing.InOutSine } } }
             MouseArea { id: toggleChipMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
               onEntered: root.showTip(modelData.label||"",parent)
               onExited: root.hideTip(parent)
@@ -1074,16 +1073,17 @@ Item { id: root; property var shell: null; property var manifest: null; property
       color: root.liquidGlassActive ? "transparent" : root.surfaceColor
       opacity: shown ? 1 : 0
       visible: opacity > 0.01
-      scale: shown ? 1.0 : 0.72
+      transformOrigin: Item.Left
+      scale: shown ? 1.0 : 0.48
       readonly property rect backdropRect: Qt.rect(
         companionPill.x / Math.max(1, win.width),
         companionPill.y / Math.max(1, win.height),
         companionPill.width / Math.max(1, win.width),
         companionPill.height / Math.max(1, win.height)
       )
-      Behavior on opacity { NumberAnimation { duration: Style.duration(200); easing.type: Easing.OutCubic } }
-      Behavior on scale { enabled: pill.animate; SpringAnimation { spring: 6.4; damping: 0.48; epsilon: 0.005 } }
-      Behavior on width { enabled: pill.animate; SpringAnimation { spring: 6.4; damping: 0.52; epsilon: 0.3 } }
+      Behavior on opacity { NumberAnimation { duration: Style.duration(shown ? 220 : 140); easing.type: Easing.OutCubic } }
+      Behavior on scale { enabled: pill.animate; SpringAnimation { spring: 6.2; damping: 0.60; epsilon: 0.004 } }
+      Behavior on width { enabled: pill.animate; SpringAnimation { spring: 6.2; damping: 0.62; epsilon: 0.25 } }
       LiquidGlass { visible: root.liquidGlassActive; anchors.fill: parent; radius: companionPill.radius; tint: root.glassTint; tintAlpha: root.glassTintAlpha; sheen: 1; chroma: 0.46; backdrop: glassBackdrop.texture; backdropRect: companionPill.backdropRect; hasBackdrop: glassBackdrop.ready; pointerX: 0.5; pointerY: 0.0; pointerActive: 0; glowX: 0.5; glowY: 0.5; glowAmount: 0; flex: 0; expandedAmount: 0; z: 0 }
       Row { anchors.centerIn: parent; spacing: 8; z: 2
         Item { id: companionVisualizer; visible: root.idleCharging&&root.hasMedia; width: 16; height: 14; anchors.verticalCenter: parent.verticalCenter

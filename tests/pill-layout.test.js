@@ -166,7 +166,8 @@ test("idle pill grows for media, charging and enabled toggles", () => {
   })
   const toggleItems = toggles.segments[0].items.filter((item) => item.type === "toggleChip")
   assert.equal(toggleItems.length, 2)
-  assert.equal(toggleItems[0].width, 7 + 10 + 4 + 66 + 7)
+  assert.equal(toggleItems[0].width, 22)
+  assert.equal(toggleItems[1].width, 22)
   assert.ok(toggles.width > compact.width + toggleItems[0].width + toggleItems[1].width)
 })
 
