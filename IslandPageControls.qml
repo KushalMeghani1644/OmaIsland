@@ -21,8 +21,7 @@ Item {
     { glyph: root && root.weatherReport ? root.weatherReport.glyph : "󰖐", label: strings.t("weather.title"), action: "weather" },
     { glyph: "󰥔", label: strings.t("clocks.title"), action: "clocks" },
     { glyph: "󱚣", label: strings.t("agents.title"), action: "agents" },
-    { glyph: "", label: strings.t("terminal.title"), action: "terminal" },
-    { glyph: "󰔛", label: "Timer", action: "timer" }
+    { glyph: "", label: strings.t("terminal.title"), action: "terminal" }
   ]
 
   opacity: active ? 1 : 0
@@ -256,25 +255,37 @@ Item {
           }
         }
       }
-      Grid {
-        id: controlsShortcutGrid
+      Column {
         width: parent.width
-        height: Math.max(92, Math.ceil(islandPart.shortcutRows.length / 2) * 28 + Math.max(0, Math.ceil(islandPart.shortcutRows.length / 2) - 1) * 4)
-        columns: 2
-        columnSpacing: 6
-        rowSpacing: 4
+        spacing: 4
         visible: islandPart.controlsTab === 1
-        Repeater {
-          model: islandPart.shortcutRows
-          delegate: GlassListRow {
-            required property var modelData
-            width: modelData.action === "timer" ? controlsShortcutGrid.width : (controlsShortcutGrid.width - controlsShortcutGrid.columnSpacing) / 2
-            glyph: modelData.glyph
-            label: modelData.label
-            showArrow: true
-            tip: modelData.label
-            onHit: islandPart.runShortcut(modelData.action)
+        Grid {
+          id: controlsShortcutGrid
+          width: parent.width
+          height: 92
+          columns: 2
+          columnSpacing: 6
+          rowSpacing: 4
+          Repeater {
+            model: islandPart.shortcutRows
+            delegate: GlassListRow {
+              required property var modelData
+              width: (controlsShortcutGrid.width - controlsShortcutGrid.columnSpacing) / 2
+              glyph: modelData.glyph
+              label: modelData.label
+              showArrow: true
+              tip: modelData.label
+              onHit: islandPart.runShortcut(modelData.action)
+            }
           }
+        }
+        GlassListRow {
+          width: parent.width
+          glyph: "󰔛"
+          label: "Timer"
+          showArrow: true
+          tip: "Timer"
+          onHit: islandPart.runShortcut("timer")
         }
       }
     }
