@@ -894,9 +894,14 @@ Item { id: root; property var shell: null; property var manifest: null; property
         readonly property bool card1: root.takeover===""&&root.expanded&&!cardsHidden&&root.page===1; readonly property bool card2: root.takeover===""&&root.expanded&&!cardsHidden&&root.page===2
         readonly property bool card3: root.takeover===""&&root.expanded&&!cardsHidden&&root.page===3
         Row { id: idlePrimaryRow; anchors.centerIn: parent; spacing: 10; opacity: view.idle?1:0; visible: opacity>0
-          scale: view.idle ? 1.0 : 0.94
-          Behavior on opacity { NumberAnimation { duration: Style.duration(view.idle ? 180 : 100); easing.type: Easing.OutCubic } }
-          Behavior on scale { enabled: pill.animate; SpringAnimation { spring: 6.2; damping: 0.64; epsilon: 0.005 } }
+          scale: view.idle ? 1.0 : 0.96
+          Behavior on opacity {
+            SequentialAnimation {
+              PauseAnimation { duration: view.idle ? Style.duration(50) : 0 }
+              NumberAnimation { duration: Style.duration(view.idle ? 220 : 90); easing.type: Easing.OutCubic }
+            }
+          }
+          Behavior on scale { enabled: pill.animate; SpringAnimation { spring: 6.2; damping: 0.66; epsilon: 0.005 } }
           T { text: Qt.formatTime(clock.date,"h:mm AP"); color: root.fg; font: pill.baseFont; anchors.verticalCenter: parent.verticalCenter }
           // Inline charging state: ring + bolt + percentage.
           Item { id: idleChargeRing; visible: root.idleCharging; width: 24; height: 24; anchors.verticalCenter: parent.verticalCenter
@@ -1022,7 +1027,16 @@ Item { id: root; property var shell: null; property var manifest: null; property
         Lazy { anchors.fill: parent; active: root.trayMenuOpen; source: Qt.resolvedUrl("IslandTray.qml"); props: ({island:root}) }
         Lazy { anchors.fill: parent; active: root.card3; source: Qt.resolvedUrl("IslandLyrics.qml"); props: ({island:root}) }
         Row { id: settingsShortcutButtons; x: parent.width-width-16; y: 14; width: 110; height: 24; spacing: 4; z: 10
-          visible: root.takeover===""&&root.expanded&&!root.settingsMenuOpen&&!root.trayMenuOpen&&!root.launcherOpen&&!root.terminalOpen&&root.page===0; Rectangle { width: 54; height: 24; radius: 12; color: root.liquidGlassActive?"transparent":root.chip
+          readonly property bool shown: root.takeover===""&&root.expanded&&!root.settingsMenuOpen&&!root.trayMenuOpen&&!root.launcherOpen&&!root.terminalOpen&&root.page===0
+          opacity: shown ? 1 : 0
+          visible: opacity > 0.01
+          Behavior on opacity {
+            SequentialAnimation {
+              PauseAnimation { duration: settingsShortcutButtons.shown ? Style.duration(55) : 0 }
+              NumberAnimation { duration: Style.duration(settingsShortcutButtons.shown ? 220 : 90); easing.type: Easing.OutCubic }
+            }
+          }
+          Rectangle { width: 54; height: 24; radius: 12; color: root.liquidGlassActive?"transparent":root.chip
             scale: batteryShortcutMouse.pressed ? 0.90 : (batteryShortcutMouse.containsMouse ? 1.05 : 1.0)
             Behavior on scale { enabled: pill.animate; SpringAnimation { spring: 7.4; damping: 0.46; epsilon: 0.002 } }
             GlassSurface {
@@ -1043,6 +1057,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
             onHit: root.toggleSettingsMenu("bluetooth") } }
         }
         GlassTabBar {
+          id: glassTabBar
           x: 16
           y: parent.height - root.tabBarBottomMargin - root.tabBarHeight
           width: parent.width - 32
@@ -1050,9 +1065,15 @@ Item { id: root; property var shell: null; property var manifest: null; property
           z: 20
           tabs: root.tabBarTabs
           currentIndex: root.page
-          visible: root.takeover===""&&root.expanded&&!root.settingsMenuOpen&&!root.trayMenuOpen&&!root.launcherOpen&&!root.terminalOpen
-          opacity: visible ? 1 : 0
-          Behavior on opacity { NumberAnimation { duration: Style.duration(160) } }
+          readonly property bool shown: root.takeover===""&&root.expanded&&!root.settingsMenuOpen&&!root.trayMenuOpen&&!root.launcherOpen&&!root.terminalOpen
+          opacity: shown ? 1 : 0
+          visible: opacity > 0.01
+          Behavior on opacity {
+            SequentialAnimation {
+              PauseAnimation { duration: Style.duration(glassTabBar.shown ? 65 : 0) }
+              NumberAnimation { duration: Style.duration(glassTabBar.shown ? 220 : 90); easing.type: Easing.OutCubic }
+            }
+          }
           onSelected: function(index) { root.page = index }
         }
         Lazy { anchors.fill: parent; z: 25; active: root.terminalOpen; source: Qt.resolvedUrl("IslandTerminal.qml"); props: ({island:root}) }
@@ -1081,7 +1102,12 @@ Item { id: root; property var shell: null; property var manifest: null; property
         companionPill.width / Math.max(1, win.width),
         companionPill.height / Math.max(1, win.height)
       )
-      Behavior on opacity { NumberAnimation { duration: Style.duration(shown ? 220 : 140); easing.type: Easing.OutCubic } }
+      Behavior on opacity {
+        SequentialAnimation {
+          PauseAnimation { duration: companionPill.shown ? Style.duration(40) : 0 }
+          NumberAnimation { duration: Style.duration(companionPill.shown ? 240 : 120); easing.type: Easing.OutCubic }
+        }
+      }
       Behavior on scale { enabled: pill.animate; SpringAnimation { spring: 6.2; damping: 0.60; epsilon: 0.004 } }
       Behavior on width { enabled: pill.animate; SpringAnimation { spring: 6.2; damping: 0.62; epsilon: 0.25 } }
       LiquidGlass { visible: root.liquidGlassActive; anchors.fill: parent; radius: companionPill.radius; tint: root.glassTint; tintAlpha: root.glassTintAlpha; sheen: 1; chroma: 0.46; backdrop: glassBackdrop.texture; backdropRect: companionPill.backdropRect; hasBackdrop: glassBackdrop.ready; pointerX: 0.5; pointerY: 0.0; pointerActive: 0; glowX: 0.5; glowY: 0.5; glowAmount: 0; flex: 0; expandedAmount: 0; z: 0 }
