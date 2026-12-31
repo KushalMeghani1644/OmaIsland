@@ -820,6 +820,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
       readonly property real spanH: root.terminalOpen?root.terminalHeight:root.launcherOpen?root.launcherHeight:root.settingsMenuOpen&&root.settingsFocus==="system"?root.systemMenuHeight:root.settingsMenuOpen&&root.settingsFocus==="storage"?root.storageMenuHeight:root.settingsMenuOpen&&root.settingsFocus==="notifications"?root.notifMenuHeight:root.expanded?Math.max(root.maxCardH,root.targetH):root.maxCardH; x: wide?(parent.width-spanW)/2-root.hoverMargin:pill.x; y: 0; width: wide?spanW+2*root.hoverMargin:(pill.width+(root.idleSplitActive?root.idleLayout.gap+companionPill.width:0))
       height: wide?root.topGap+spanH+root.hoverMargin:pill.y+pill.height; HoverHandler { id: islandHover; Component.onCompleted: parent=win.contentItem; onHoveredChanged: { if(hovered){leaveTimer.stop();root.forcedOpen=false;root.hovered=true}else{leaveTimer.restart()} } } }
     Rectangle { id: pill
+      z: 10
       readonly property real groupOffset: root.idleSplitActive ? -(root.idleLayout.companionWidth + root.idleLayout.gap) / 2 : 0
       anchors.horizontalCenter: parent.horizontalCenter
       anchors.horizontalCenterOffset: groupOffset
@@ -848,7 +849,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
       Behavior on expandedAmount { enabled: pill.animate; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
       // Anchored dead-center so width springs never cause horizontal drift.
       // Only horizontalCenterOffset springs when splitting/merging a companion capsule.
-      Behavior on anchors.horizontalCenterOffset { enabled: pill.animate; SpringAnimation { spring: 6.2; damping: 0.64; epsilon: 0.25 } }
+      Behavior on anchors.horizontalCenterOffset { enabled: pill.animate; SpringAnimation { spring: 5.4; damping: 0.46; epsilon: 0.2 } }
       Behavior on y { enabled: pill.animate; SpringAnimation { spring: 6.0; damping: 0.64; epsilon: 0.25 } }
       Behavior on width { enabled: pill.animate; SpringAnimation { spring: 6.2; damping: 0.62; epsilon: 0.25 } }
       Behavior on height { enabled: pill.animate; SpringAnimation { spring: 5.4; damping: 0.60; epsilon: 0.25 } }
@@ -1077,37 +1078,67 @@ Item { id: root; property var shell: null; property var manifest: null; property
         Lazy { anchors.fill: parent; z: 120; active: root.confirmOpen; source: Qt.resolvedUrl("IslandConfirm.qml"); props: ({island:root}) } }
       LiquidGlass { id: glassRim; visible: root.liquidGlassActive; anchors.fill: parent; radius: pill.radius; foreground: true; sheen: 1; chroma: 0.28; pointerX: pill.ptrX; pointerY: pill.ptrY; pointerActive: pill.ptrActive; glowX: pill.glowX; glowY: pill.glowY; glowAmount: pill.glowAmount; expandedAmount: pill.expandedAmount; z: 300 }
     }
+    // Liquid metaball bridge connecting the main pill and companion droplet
+    // while they pull apart or snap back together.
+    Rectangle { id: splitBridge
+      z: 7
+      readonly property real p: companionPill.splitProgress
+      visible: !root.liquidGlassActive && p > 0.04 && p < 0.72 && companionPill.visible
+      x: pill.x + pill.width - 14
+      width: Math.max(0, (companionPill.x + 14) - x)
+      height: Math.max(0, Math.min(root.compactH - 6, (1 - Math.min(1, p / 0.66)) * 24))
+      y: companionPill.y + (companionPill.height - height) / 2
+      radius: height / 2
+      color: root.surfaceColor
+      opacity: companionPill.opacity
+    }
     // Companion capsule for split idle states (mini visualizer while charging,
     // running timer, background terminal — combined cleanly with no divider).
+    // Physically buds out of / pops back into the main pill's right edge with
+    // a bouncy liquid spring and subtle squash-and-stretch.
     Rectangle { id: companionPill
+      z: 8
       readonly property bool shown: root.idleSplitActive
-      x: pill.x + pill.width + root.idleLayout.gap
-      y: pill.y
-      width: root.idleLayout.companionWidth
+      property real splitProgress: shown ? 1.0 : 0.0
+      Behavior on splitProgress { enabled: pill.animate; SpringAnimation { spring: 5.4; damping: 0.44; epsilon: 0.002 } }
+      property real heldW: 40
+      onShownChanged: { if (shown && root.idleLayout.companionWidth > 0) heldW = root.idleLayout.companionWidth }
+      Component.onCompleted: { if (shown && root.idleLayout.companionWidth > 0) heldW = root.idleLayout.companionWidth }
+      Connections {
+        target: root
+        function onIdleLayoutChanged() {
+          if (companionPill.shown && root.idleLayout.companionWidth > 0) companionPill.heldW = root.idleLayout.companionWidth
+        }
+      }
+      readonly property real visualW: shown && root.idleLayout.companionWidth > 0 ? root.idleLayout.companionWidth : heldW
+      readonly property real tuckedX: pill.x + pill.width - visualW * 0.86
+      readonly property real poppedX: pill.x + pill.width + root.idleLayout.gap
+      readonly property real stretchWave: Math.sin(Math.min(1, Math.max(0, splitProgress)) * Math.PI)
+      x: tuckedX + (poppedX - tuckedX) * splitProgress
+      y: pill.y + (pill.height - height) / 2
+      width: visualW
       height: root.compactH
       radius: height / 2
       clip: true
       color: root.liquidGlassActive ? "transparent" : root.surfaceColor
-      opacity: shown ? 1 : 0
-      visible: opacity > 0.01
-      transformOrigin: Item.Left
-      scale: shown ? 1.0 : 0.48
+      opacity: Math.max(0, Math.min(1, splitProgress / 0.14))
+      visible: splitProgress > 0.02
+      transform: Scale {
+        origin.x: companionPill.width * 0.5
+        origin.y: companionPill.height * 0.5
+        xScale: Math.max(0.32, (0.58 + 0.42 * Math.min(1.14, companionPill.splitProgress)) * (1.0 + companionPill.stretchWave * 0.14))
+        yScale: Math.max(0.32, (0.58 + 0.42 * Math.min(1.14, companionPill.splitProgress)) * (1.0 - companionPill.stretchWave * 0.08))
+      }
       readonly property rect backdropRect: Qt.rect(
         companionPill.x / Math.max(1, win.width),
         companionPill.y / Math.max(1, win.height),
         companionPill.width / Math.max(1, win.width),
         companionPill.height / Math.max(1, win.height)
       )
-      Behavior on opacity {
-        SequentialAnimation {
-          PauseAnimation { duration: companionPill.shown ? Style.duration(40) : 0 }
-          NumberAnimation { duration: Style.duration(companionPill.shown ? 240 : 120); easing.type: Easing.OutCubic }
-        }
-      }
-      Behavior on scale { enabled: pill.animate; SpringAnimation { spring: 6.2; damping: 0.60; epsilon: 0.004 } }
-      Behavior on width { enabled: pill.animate; SpringAnimation { spring: 6.2; damping: 0.62; epsilon: 0.25 } }
+      Behavior on width { enabled: pill.animate && companionPill.shown; SpringAnimation { spring: 6.0; damping: 0.54; epsilon: 0.25 } }
       LiquidGlass { visible: root.liquidGlassActive; anchors.fill: parent; radius: companionPill.radius; tint: root.glassTint; tintAlpha: root.glassTintAlpha; sheen: 1; chroma: 0.46; backdrop: glassBackdrop.texture; backdropRect: companionPill.backdropRect; hasBackdrop: glassBackdrop.ready; pointerX: 0.5; pointerY: 0.0; pointerActive: 0; glowX: 0.5; glowY: 0.5; glowAmount: 0; flex: 0; expandedAmount: 0; z: 0 }
       Row { anchors.centerIn: parent; spacing: 8; z: 2
+        opacity: Math.max(0, Math.min(1, (companionPill.splitProgress - 0.18) / 0.52))
         Item { id: companionVisualizer; visible: root.idleCharging&&root.hasMedia; width: 16; height: 14; anchors.verticalCenter: parent.verticalCenter
           Repeater { model: [380,520,440,600]; delegate: Rectangle {
             required property int modelData; required property int index; x: index*4.5; width: 3; radius: 1.5; anchors.verticalCenter: parent.verticalCenter; color: root.playing?root.green:root.dim; height: 4
