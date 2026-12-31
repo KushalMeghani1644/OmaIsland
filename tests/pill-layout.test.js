@@ -174,6 +174,6 @@ test("Audio controls height follows its sliders, wrapped footer chips, accordion
 test("System card height includes stats, opacity and glass controls and the optional accordion", () => {
   assert.equal(Core.pillSystemHeight(), 308)
   assert.equal(Core.pillSystemHeight({ moreOpen: false }), 308)
-  assert.equal(Core.pillSystemHeight({ moreOpen: true }), 428)
+  assert.equal(Core.pillSystemHeight({ moreOpen: true }), 460)
   assert.equal(Core.pillSystemHeight(null), 308)
 })

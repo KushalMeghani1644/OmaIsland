@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "io.github.kushalmeghani1644.island",
   "name": "OmaIsland",
-  "version": "1.23.0",
+  "version": "1.24.0",
   "author": "Kushal Meghani",
-  "description": "A dynamic island pill for the Omarchy shell: Super+Space launcher for the Omarchy menu, apps, files and web, plus media, weather, clocks, AI usage, battery, Wi-Fi/Bluetooth, clipboard history, system monitor, tray apps, notifications, live lyrics, quick terminal and bar widget chips. A maintained fork of Island.",
+  "description": "A dynamic island pill for the Omarchy shell: Super+Space launcher for Omarchy menu, apps, files and web, plus media, weather, clocks, AI usage, battery, Wi-Fi/Bluetooth, clipboard history, system monitor, storage, tray apps, notifications, lyrics, quick terminal and widget chips. A maintained fork of Island.",
   "kinds": [
     "service"
   ],

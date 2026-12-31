@@ -19,6 +19,7 @@
   "system.screenshot": "Screenshot",
   "system.lock": "Lock screen",
   "system.clipboardHistory": "Clipboard history",
+  "system.storage": "Storage",
   "system.more": "More settings",
   "system.emoji": "Emoji picker",
   "system.copyText": "Copy text from screen",
@@ -266,6 +267,35 @@
   },
   "system.updated": "Updated %1",
   "system.pid": "PID %1",
+  "storage.title": "Storage",
+  "storage.loading": "Reading storage…",
+  "storage.error": "Could not read storage",
+  "storage.empty": "No mounted filesystems found",
+  "storage.refresh": "Refresh · F5",
+  "storage.used": "used",
+  "storage.free": "free",
+  "storage.total": "total",
+  "storage.swap": "Swap",
+  "storage.noSwap": "not configured",
+  "storage.inodes": "Inodes",
+  "storage.noInodes": "No inodes",
+  "storage.readOnly": "Read-only",
+  "storage.removable": "Removable",
+  "storage.hint": "↑↓ PgUp/PgDn Move · Home/End · F5 Refresh · Esc Close",
+  "storage.usage": "Usage",
+  "storage.usageLabel": "OVERALL USAGE",
+  "storage.filesystems": {
+    "one": "%1 filesystem",
+    "other": "%1 filesystems"
+  },
+  "storage.count": {
+    "one": "%1 mount",
+    "other": "%1 mounts"
+  },
+  "storage.warnings": {
+    "one": "%1 warning",
+    "other": "%1 warnings"
+  },
   "confirm.cancel": "Cancel",
   "confirm.title.generic": "Are you sure?",
   "confirm.body.generic": "This action cannot be undone.",

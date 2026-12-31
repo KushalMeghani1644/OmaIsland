@@ -432,6 +432,183 @@ function formatCpu(value) {
   return "0%"
 }
 
+var STORAGE_WARN_PERCENT = 75
+var STORAGE_CRITICAL_PERCENT = 90
+
+function storageBoolean(value) {
+  return value === true || value === "true" || value === 1 || value === "1"
+}
+
+function storageNumberOr(value, fallback) {
+  if (value === null || value === undefined || value === "") return fallback
+  var number = Number(value)
+  return isFinite(number) ? number : fallback
+}
+
+function storagePercent(used, available, fallback) {
+  var value = storageNumberOr(fallback, -1)
+  if (value < 0) {
+    var total = used + available
+    value = total > 0 ? used * 100 / total : 0
+  }
+  return clamp(Math.round(value), 0, 100)
+}
+
+function storageSwap(raw) {
+  var swap = raw && typeof raw === "object" ? raw : {}
+  var total = Math.max(0, storageNumberOr(swap.total, 0))
+  if (total <= 0) return { total: 0, used: 0, free: 0, percent: 0 }
+  var used = clamp(storageNumberOr(swap.used, total - Math.max(0, storageNumberOr(swap.free, 0))), 0, total)
+  var free = clamp(storageNumberOr(swap.free, total - used), 0, total)
+  return {
+    total: total,
+    used: used,
+    free: free,
+    percent: storagePercent(used, free, swap.percent)
+  }
+}
+
+function storageIdentity(row) {
+  if (!row) return ""
+  return [
+    cleanText(row.device),
+    cleanText(row.type),
+    Math.max(0, Number(row.total) || 0),
+    Math.max(0, Number(row.used) || 0),
+    Math.max(0, Number(row.available) || 0)
+  ].join("|")
+}
+
+function storageMountSort(left, right) {
+  var a = String(left && left.mount ? left.mount : "")
+  var b = String(right && right.mount ? right.mount : "")
+  if (a === "/" && b !== "/") return -1
+  if (b === "/" && a !== "/") return 1
+  if (a < b) return -1
+  if (a > b) return 1
+  return 0
+}
+
+function parseStorage(raw) {
+  var parsed
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw)
+    } catch (error) {
+      return null
+    }
+  } else {
+    parsed = raw
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null
+  if (!Array.isArray(parsed.mounts)) return null
+
+  var mounts = []
+  for (var i = 0; i < parsed.mounts.length; i++) {
+    var entry = parsed.mounts[i]
+    if (!entry || typeof entry !== "object") continue
+    var mount = cleanText(entry.mount)
+    if (mount === "") continue
+    var total = Math.max(0, storageNumberOr(entry.total, 0))
+    var used = Math.max(0, storageNumberOr(entry.used, 0))
+    var available = Math.max(0, storageNumberOr(entry.available, 0))
+    var inodes = null
+    var inodeSource = entry.inodes && typeof entry.inodes === "object" ? entry.inodes : null
+    if (inodeSource) {
+      var inodeTotal = Math.max(0, storageNumberOr(inodeSource.total, 0))
+      if (inodeTotal > 0) {
+        var inodeUsed = clamp(storageNumberOr(inodeSource.used, 0), 0, inodeTotal)
+        var inodeAvailable = clamp(storageNumberOr(inodeSource.available, inodeTotal - inodeUsed), 0, inodeTotal)
+        inodes = {
+          total: inodeTotal,
+          used: inodeUsed,
+          available: inodeAvailable,
+          percent: storagePercent(inodeUsed, inodeAvailable, inodeSource.percent)
+        }
+      }
+    }
+    mounts.push({
+      device: cleanText(entry.device) || "unknown",
+      mount: mount,
+      type: cleanText(entry.type) || "unknown",
+      total: total,
+      used: used,
+      available: available,
+      percent: storagePercent(used, available, entry.percent),
+      inodes: inodes,
+      readOnly: storageBoolean(entry.readOnly),
+      removable: storageBoolean(entry.removable)
+    })
+  }
+  mounts.sort(storageMountSort)
+
+  return {
+    ts: Math.max(0, storageNumberOr(parsed.ts, 0)),
+    mounts: mounts,
+    swap: storageSwap(parsed.swap)
+  }
+}
+
+function storageLevel(percent) {
+  var value = Math.max(0, Number(percent) || 0)
+  if (value >= STORAGE_CRITICAL_PERCENT) return "critical"
+  if (value >= STORAGE_WARN_PERCENT) return "warning"
+  return "ok"
+}
+
+function storageSummary(mounts, swap) {
+  var list = Array.isArray(mounts) ? mounts : []
+  var seen = {}
+  var total = 0
+  var used = 0
+  var available = 0
+  var filesystems = 0
+  var warnings = 0
+  for (var i = 0; i < list.length; i++) {
+    var row = list[i]
+    if (!row) continue
+    var key = storageIdentity(row)
+    if (seen[key]) continue
+    seen[key] = true
+    filesystems++
+    var rowTotal = Math.max(0, Number(row.total) || 0)
+    var rowUsed = Math.max(0, Number(row.used) || 0)
+    var rowAvailable = Math.max(0, Number(row.available) || 0)
+    total += rowTotal
+    used += rowUsed
+    available += rowAvailable
+    var inodePercent = row.inodes && row.inodes.total > 0 ? Number(row.inodes.percent) || 0 : -1
+    if (storageLevel(row.percent) !== "ok" || (inodePercent >= 0 && storageLevel(inodePercent) !== "ok")) warnings++
+  }
+  return {
+    total: total,
+    used: used,
+    available: available,
+    percent: storagePercent(used, available, -1),
+    mountCount: list.length,
+    filesystemCount: filesystems,
+    warningCount: warnings,
+    swap: storageSwap(swap)
+  }
+}
+
+function formatStorageSize(bytes) {
+  var value = Math.max(0, Number(bytes) || 0)
+  if (value >= 1099511627776) return (value / 1099511627776).toFixed(1) + " TB"
+  if (value >= 1073741824) return (value / 1073741824).toFixed(1) + " GB"
+  if (value >= 1048576) return Math.round(value / 1048576) + " MB"
+  if (value >= 1024) return Math.round(value / 1024) + " KB"
+  return Math.round(value) + " B"
+}
+
+function formatCount(value) {
+  var count = Math.max(0, Number(value) || 0)
+  if (count >= 1e9) return (count / 1e9).toFixed(1) + "B"
+  if (count >= 1e6) return (count / 1e6).toFixed(1) + "M"
+  if (count >= 1e3) return (count / 1e3).toFixed(1) + "K"
+  return String(Math.round(count))
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     cpu: cpu,
@@ -452,6 +629,11 @@ if (typeof module !== "undefined") {
     formatMemory: formatMemory,
     formatMemoryShort: formatMemoryShort,
     formatUptime: formatUptime,
-    formatCpu: formatCpu
+    formatCpu: formatCpu,
+    parseStorage: parseStorage,
+    storageSummary: storageSummary,
+    storageLevel: storageLevel,
+    formatStorageSize: formatStorageSize,
+    formatCount: formatCount
   }
 }

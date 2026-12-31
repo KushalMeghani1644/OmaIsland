@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# Read-only system probe for the Island's system card and process viewer.
+# Read-only system probe for the Island's system card, process viewer and storage menu.
 # --quick returns CPU, memory, network, load, uptime and temperature sensors.
 # --full adds the process table and open Hyprland windows.
+# --storage returns mounted filesystems, inode usage and swap statistics.
 set -u
 
 mode="--quick"
 case "${1:---quick}" in
   --quick) mode="--quick" ;;
   --full) mode="--full" ;;
+  --storage) mode="--storage" ;;
   *)
-    echo "usage: system.sh [--quick|--full]" >&2
+    echo "usage: system.sh [--quick|--full|--storage]" >&2
     exit 2
     ;;
 esac
@@ -26,6 +28,127 @@ now_ms() {
     printf '%s000' "$(date +%s)"
   fi
 }
+
+if [[ "$mode" == "--storage" ]]; then
+  # Mounted filesystems: capacity and read-only/removable flags. Pseudo
+  # filesystems and transient runtime mounts are left out of the storage list.
+  storage_mounts_tsv=$(df -PT -B1 2>/dev/null | awk '
+    function keep(type, mount, lower) {
+      lower = tolower(type)
+      if (type ~ /^(tmpfs|devtmpfs|squashfs|proc|sysfs|devpts|cgroup|cgroup2|pstore|securityfs|debugfs|tracefs|configfs|fusectl|mqueue|hugetlbfs|bpf|autofs|nsfs|ramfs|rpc_pipefs|efivarfs|selinuxfs|binfmt_misc)$/) return 0
+      if (type == "overlay" && mount != "/") return 0
+      if (lower ~ /^fuse\.(gvfs|portal|snapfuse)/) return 0
+      if (lower ~ /appimage/) return 0
+      if (mount ~ /^\/tmp\/\.mount_/) return 0
+      if (mount ~ /^\/snap(\/|$)/) return 0
+      return 1
+    }
+    BEGIN {
+      while ((getline line < "/proc/mounts") > 0) {
+        split(line, fields, " ")
+        if (length(fields) >= 4) {
+          mount = fields[2]
+          gsub(/\\040/, " ", mount)
+          gsub(/\\011/, "\t", mount)
+          mount_options[mount] = fields[4]
+        }
+      }
+      close("/proc/mounts")
+    }
+    NR > 1 {
+      type = $2
+      mount = $7
+      for (i = 8; i <= NF; i++) mount = mount " " $i
+      if (!keep(type, mount)) next
+      total = $3 + 0
+      used = $4 + 0
+      available = $5 + 0
+      percent = $6
+      sub(/%$/, "", percent)
+      percent = percent + 0
+      read_only = (mount_options[mount] ~ /(^|,)ro(,|$)/) ? "true" : "false"
+      removable = (mount ~ /^\/(run\/media|media)\//) ? "true" : "false"
+      device = $1
+      gsub(/\t/, " ", device)
+      gsub(/\t/, " ", mount)
+      print device "\t" type "\t" total "\t" used "\t" available "\t" percent "\t" read_only "\t" removable "\t" mount
+    }
+  ')
+  storage_inodes_tsv=$(df -PT -i 2>/dev/null | awk '
+    NR > 1 {
+      mount = $7
+      for (i = 8; i <= NF; i++) mount = mount " " $i
+      total = $3
+      if (total !~ /^[0-9]+$/ || total + 0 <= 0) next
+      used = $4 + 0
+      available = $5 + 0
+      percent = $6
+      sub(/%$/, "", percent)
+      percent = percent + 0
+      gsub(/\t/, " ", mount)
+      print mount "\t" total "\t" used "\t" available "\t" percent
+    }
+  ')
+  storage_mounts_json=$(printf '%s' "$storage_mounts_tsv" | jq -R -s '
+    split("\n") | map(select(length > 0) | split("\t") | {
+      device: .[0],
+      type: .[1],
+      total: (try ((.[2] // "0") | tonumber) catch 0),
+      used: (try ((.[3] // "0") | tonumber) catch 0),
+      available: (try ((.[4] // "0") | tonumber) catch 0),
+      percent: (try ((.[5] // "0") | tonumber) catch 0),
+      readOnly: (.[6] == "true"),
+      removable: (.[7] == "true"),
+      mount: .[8]
+    })
+  ') || storage_mounts_json="[]"
+  [[ "$storage_mounts_json" == \[* ]] || storage_mounts_json="[]"
+  storage_inodes_json=$(printf '%s' "$storage_inodes_tsv" | jq -R -s '
+    reduce (split("\n") | map(select(length > 0) | split("\t")))[] as $row ({};
+      .[$row[0]] = {
+        total: (try (($row[1] // "0") | tonumber) catch 0),
+        used: (try (($row[2] // "0") | tonumber) catch 0),
+        available: (try (($row[3] // "0") | tonumber) catch 0),
+        percent: (try (($row[4] // "0") | tonumber) catch 0)
+      }
+    )
+  ') || storage_inodes_json="{}"
+  [[ "$storage_inodes_json" == \{* ]] || storage_inodes_json="{}"
+
+  swap_total_kb=0
+  swap_free_kb=0
+  while read -r key value _; do
+    case "$key" in
+      SwapTotal:) swap_total_kb=${value:-0} ;;
+      SwapFree:) swap_free_kb=${value:-0} ;;
+    esac
+  done < /proc/meminfo
+  [[ "$swap_total_kb" =~ ^[0-9]+$ ]] || swap_total_kb=0
+  [[ "$swap_free_kb" =~ ^[0-9]+$ ]] || swap_free_kb=0
+  swap_total=$((swap_total_kb * 1024))
+  swap_free=$((swap_free_kb * 1024))
+  (( swap_free > swap_total )) && swap_free=$swap_total
+  swap_used=$((swap_total - swap_free))
+  swap_percent=0
+  if (( swap_total > 0 )); then
+    swap_percent=$(( (swap_used * 100 + swap_total / 2) / swap_total ))
+  fi
+
+  jq -n \
+    --argjson ts "$(now_ms)" \
+    --argjson swap_total "$swap_total" \
+    --argjson swap_used "$swap_used" \
+    --argjson swap_free "$swap_free" \
+    --argjson swap_percent "$swap_percent" \
+    --argjson mounts "$storage_mounts_json" \
+    --argjson inodes "$storage_inodes_json" \
+    '{
+      ts: $ts,
+      swap: { total: $swap_total, used: $swap_used, free: $swap_free, percent: $swap_percent },
+      mounts: ($mounts | map(. + { inodes: ($inodes[.mount] // null) }))
+    }'
+  exit 0
+fi
 
 # Aggregate CPU counters, matching SystemModel.cpu()/cpuUsage().
 read -r -a cpu_fields <<< "$(head -n 1 /proc/stat 2>/dev/null)"
