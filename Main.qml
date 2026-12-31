@@ -272,7 +272,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
   Timer { interval: 3e5; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.refreshAgents() }
   Timer { interval: 6e4; running: root.settingsMenuOpen&&root.settingsFocus==="agents"; repeat: true; onTriggered: root.refreshAgents() }
   Timer { id: sudoRecheck; interval: 4e3; onTriggered: { if(!sudoProc.running)sudoProc.running=true } }
-  Component.onCompleted: { App.root=root;sudoProc.running=true;refreshAgents();root.syncClipboardShortcut();if(!notifStorePrepare.running)notifStorePrepare.running=true;if(!shotProc.running)shotProc.running=true;if(!launcherCommandsProc.running)launcherCommandsProc.running=true }
+  Component.onCompleted: { App.root=root;sudoProc.running=true;refreshAgents();root.syncClipboardShortcut();if(!notifStorePrepare.running)notifStorePrepare.running=true;if(!shotProc.running)shotProc.running=true;if(!launcherCommandsProc.running)launcherCommandsProc.running=true;hyprRefreshTimer.restart() }
   onHoveredChanged: { if(hovered){refreshStatus();if(!sudoProc.running)sudoProc.running=true}else{page=0;controlsMoreOpen=false;systemMoreOpen=false}syncWifiScanner() }
   onSettingsFocusChanged: { closeSettingsContext();syncWifiScanner() }
   Process { id: wifiConnectProc; property string pendingPassword: ""; property string errText: ""; stdinEnabled: true; stdout: StdioCollector { waitForEnd: true }
@@ -1092,9 +1092,10 @@ Item { id: root; property var shell: null; property var manifest: null; property
             SequentialAnimation on height { running: root.playing&&companionPill.shown&&root.idleCharging&&root.hasMedia; loops: Animation.Infinite; NumberAnimation { to: 14; duration: modelData; easing.type: Easing.InOutSine }
               NumberAnimation { to: 3; duration: modelData*.9; easing.type: Easing.InOutSine } } } }
           MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.page=0; root.forcedOpen=true } } }
-        Row { id: companionTimer; visible: root.timerActive; spacing: 6; anchors.verticalCenter: parent.verticalCenter
-          G { text: "󰔛"; color: root.pomodoroMode==="long"?root.urgent:root.accent; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
-          T { visible: root.timerText!==""; text: root.timerText; color: root.fg; font: pill.baseFont; anchors.verticalCenter: parent.verticalCenter }
+        Item { id: companionTimer; visible: root.timerActive; width: companionTimerRow.implicitWidth; height: companionTimerRow.implicitHeight; anchors.verticalCenter: parent.verticalCenter
+          Row { id: companionTimerRow; spacing: 6
+            G { text: "󰔛"; color: root.pomodoroMode==="long"?root.urgent:root.accent; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+            T { visible: root.timerText!==""; text: root.timerText; color: root.fg; font: pill.baseFont; anchors.verticalCenter: parent.verticalCenter } }
           MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["omarchy-shell","kushal.pomodoro","toggle"]) } }
         Item { id: terminalBackgroundChip; visible: root.terminalBackgroundAlive&&!root.terminalOpen; width: 18; height: 18; anchors.verticalCenter: parent.verticalCenter
           G { id: terminalBackgroundGlyph; anchors.centerIn: parent; text: ""; color: root.terminalBackgroundRunning?root.accent:root.dim; opacity: root.terminalBackgroundRunning?1:.62; font.pixelSize: 14
