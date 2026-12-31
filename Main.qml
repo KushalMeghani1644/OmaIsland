@@ -113,7 +113,6 @@ Item { id: root; property var shell: null; property var manifest: null; property
   readonly property bool hasMedia: player!==null&&(player.trackTitle||player.trackArtist); readonly property bool playing: player!==null&&player.isPlaying; property real pos: 0; property real len: 0; property bool posFallback: false
   property double fallbackBase: 0; property double fallbackAnchor: 0; property string clockTrack: ""; property bool clockHold: false; Timer { id: clockHoldTimer; interval: 400; onTriggered: { root.clockHold=false;root.syncPosition() } }
   Timer { interval: 250; repeat: true; running: root.expanded&&root.hasMedia&&root.page===0; triggeredOnStart: true; onTriggered: root.tickPosition() }
-  Timer { interval: 1000; repeat: true; running: !root.expanded&&root.hasMedia&&root.playing&&!root.tucked; triggeredOnStart: true; onTriggered: root.tickPosition() }
   Timer { interval: 50; repeat: true; running: root.expanded&&root.hasMedia&&root.page===root.lyricsPage; triggeredOnStart: true; onTriggered: root.tickPosition() }
   readonly property bool lyricsEnabled: Settings.lyricsEnabled(settings); readonly property string lyricsUA: "OmaIsland/"+(manifest&&manifest.version?manifest.version:"1.20.1")+" (+https://github.com/KushalMeghani1644/OmaIsland)"
   property var lyrics: null; property var lyricsCache: ({}); property var lyricsCacheOrder: []; property int lyricsSerial: 0; property int lyricsStep: 0; property var lyricsQueue: []; property var lyricsWanted: null
@@ -522,7 +521,6 @@ Item { id: root; property var shell: null; property var manifest: null; property
   readonly property var badgeLayout: IslandCore.pillBadgeLayout(pillTextWidth,takeover,tTitle,tIcon)
   readonly property bool idleCharging: root.batteryPresent&&root.acOnline&&root.batteryDevice.state!==UPowerDeviceState.FullyCharged
   readonly property string idlePercentText: root.batteryPresent?Math.round(root.batteryFraction*100)+"%":""
-  readonly property string idleMediaTime: root.hasMedia?(root.len>0?root.fmt(root.pos)+" / "+root.fmt(root.len):root.pos>0?root.fmt(root.pos):""):""
   readonly property var idleToggleItems: root.statusItems.filter(function(i){return i.on&&(i.kind==="night"||i.kind==="awake"||i.kind==="dnd"||i.kind==="rec")})
   readonly property var idleToggleChips: root.idleToggleItems.map(function(i){return {kind:i.kind,glyph:i.glyph,label:i.label,urgent:i.urgent}})
   readonly property var idleTrailingStatusItems: root.statusItems.filter(function(i){return i.on&&!(i.kind==="night"||i.kind==="awake"||i.kind==="dnd"||i.kind==="rec")})
@@ -535,7 +533,6 @@ Item { id: root; property var shell: null; property var manifest: null; property
     clockText:Qt.formatTime(root.clockDate,"h:mm AP"),
     percentText:root.idlePercentText,
     mediaTitle:root.hasMedia?String(root.player.trackTitle||""):"",
-    mediaTime:root.idleMediaTime,
     toggleChips:root.idleToggleChips,
     privacyGlyphs:root.privacyItems.filter(function(i){return i.on}).map(function(i){return i.glyph}),
     statusGlyphs:root.idleTrailingStatusItems.map(function(i){return i.glyph})
@@ -934,8 +931,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
               required property int modelData; required property int index; x: index*4.5; width: 3; radius: 1.5; anchors.verticalCenter: parent.verticalCenter; color: root.playing?root.green:root.dim; height: 4
               SequentialAnimation on height { running: root.playing&&view.idle&&!root.idleCharging; loops: Animation.Infinite; NumberAnimation { to: 14; duration: modelData; easing.type: Easing.InOutSine }
                 NumberAnimation { to: 3; duration: modelData*.9; easing.type: Easing.InOutSine } } } } }
-          T { visible: root.hasMedia&&!root.idleCharging; width: Math.min(140,Math.ceil(root.pillTextWidth("body",text))); text: root.hasMedia?String(root.player.trackTitle||""):""; elide: Text.ElideRight; color: root.fg; anchors.verticalCenter: parent.verticalCenter }
-          T { visible: root.hasMedia&&!root.idleCharging&&root.idleMediaTime!==""; width: Math.min(96,Math.ceil(root.pillTextWidth("powerSub",text))); text: root.idleMediaTime; elide: Text.ElideRight; color: root.dim; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
+          T { visible: root.hasMedia&&!root.idleCharging; width: Math.min(96,Math.ceil(root.pillTextWidth("body",text))); text: root.hasMedia?String(root.player.trackTitle||""):""; elide: Text.ElideRight; color: root.fg; anchors.verticalCenter: parent.verticalCenter }
           // Sleek circular icon badges for active toggles (night light, stay awake, DND, recording).
           Repeater { model: root.idleToggleChips; delegate: Rectangle {
             required property var modelData

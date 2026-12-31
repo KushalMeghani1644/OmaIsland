@@ -546,7 +546,6 @@ var media=o.hasMedia===true;
 var terminal=o.terminal===true;
 var timer=o.timer===true;
 var mediaTitle=o.mediaTitle===undefined||o.mediaTitle===null?"":String(o.mediaTitle);
-var mediaTime=o.mediaTime===undefined||o.mediaTime===null?"":String(o.mediaTime);
 var clockText=o.clockText===undefined||o.clockText===null?"":String(o.clockText);
 var pctText=o.percentText===undefined||o.percentText===null?"":String(o.percentText);
 var timerText=o.timerText===undefined||o.timerText===null?"":String(o.timerText);
@@ -584,9 +583,8 @@ primaryItems=primaryItems.concat(toggleItems(),glyphItems());
 segments.push(segment("charging",pad,spacing,primaryItems));
 }else if(media){
 primaryItems.push(visualizerItem());
-var mediaTitleItem=titleItem(mediaTitle,140);
+var mediaTitleItem=titleItem(mediaTitle,96);
 if(mediaTitleItem)primaryItems.push(mediaTitleItem);
-if(mediaTime!=="")primaryItems.push({type:"mediaTime",text:mediaTime,width:Math.min(96,textWidth("powerSub",mediaTime))});
 primaryItems=primaryItems.concat(toggleItems(),glyphItems());
 segments.push(segment("media",pad,spacing,primaryItems));
 }else{

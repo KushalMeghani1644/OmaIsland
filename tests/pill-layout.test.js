@@ -143,15 +143,14 @@ test("idle pill grows for media, charging and enabled toggles", () => {
   assert.equal(media.split, false)
   assert.equal(media.primaryKind, "media")
   const items = media.segments[0].items
-  assert.equal(items.map((item) => item.type).join(","), "clock,visualizer,title,mediaTime")
+  assert.equal(items.map((item) => item.type).join(","), "clock,visualizer,title")
   assert.equal(items[1].width, 16)
   assert.equal(items[2].width, 4 * 7)
-  assert.equal(items[3].width, 11 * 6)
   assert.ok(media.width > compact.width)
 
   const longTitle = Core.pillIdleLayout(measure, { hasMedia: true, clockText: "10:30 AM", mediaTitle: "Long ".repeat(40) })
   const longTitleItem = longTitle.segments[0].items.find((item) => item.type === "title")
-  assert.equal(longTitleItem.width, 140, "media title caps at 140px")
+  assert.equal(longTitleItem.width, 96, "media title caps at 96px")
 
   const charging = Core.pillIdleLayout(measure, { charging: true, clockText: "10:30 AM", percentText: "85%" })
   assert.equal(charging.primaryKind, "charging")
