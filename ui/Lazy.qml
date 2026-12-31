@@ -1,4 +1,5 @@
 import QtQuick
+import qs.Commons
 Item {
   id: host
   property url source
@@ -8,6 +9,14 @@ Item {
   property var component: null
   property bool failed: false
   property int attempts: 0
+
+  opacity: active ? 1 : 0
+  Behavior on opacity {
+    SequentialAnimation {
+      PauseAnimation { duration: host.active ? Style.duration(55) : 0 }
+      NumberAnimation { duration: Style.duration(host.active ? 220 : 90); easing.type: Easing.OutCubic }
+    }
+  }
 
   onActiveChanged: { if (active) { failed = false; load() } }
   Component.onCompleted: { if (active) load() }

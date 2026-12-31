@@ -66,13 +66,12 @@ Item {
     onReleased: function(v) { if (!sliderRow.live) sliderRow.released(v); else sliderRow.moved(v) }
     onRightClicked: if (sliderRow.mutable) sliderRow.mute()
   }
-  T {
+  DialNumber {
     id: readoutText
-    width: 40
-    horizontalAlignment: Text.AlignRight
     anchors { right: parent.right; rightMargin: 30; verticalCenter: parent.verticalCenter }
     text: sliderRow.readout
     color: sliderRow.dimmed ? Theme.dim : Theme.fg
+    font: Qt.font({ family: Style.font.family, pixelSize: 12 })
   }
   IconBtn {
     visible: sliderRow.chevron

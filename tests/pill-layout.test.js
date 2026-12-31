@@ -13,6 +13,8 @@ const Core = vm.runInNewContext(`${source}
   pillPowerLayout,
   pillBadgeLayout,
   pillCompactLayout,
+  pillIdleLayout,
+  pillObstructed,
   pillNowHeight,
   pillFooterHeight,
   pillControlsHeight,
@@ -128,6 +130,142 @@ test("compact pill width measures the clock, media title, terminal chip and stat
   })
   assert.equal(withExtras.contentWidth, 8 * 8 + 18 + 10 * 3 + 10 * 4)
   assert.equal(withExtras.width, withExtras.contentWidth + 18 * 2)
+})
+
+test("idle pill grows for media, charging and enabled toggles", () => {
+  const compact = Core.pillIdleLayout(measure, { clockText: "10:30 AM" })
+  assert.equal(compact.split, false)
+  assert.equal(compact.primaryKind, "compact")
+  assert.equal(compact.width, 8 * 8 + 18 * 2)
+  assert.equal(compact.height, 32)
+
+  const media = Core.pillIdleLayout(measure, { hasMedia: true, clockText: "10:30 AM", mediaTitle: "Song", mediaTime: "1:23 / 3:45" })
+  assert.equal(media.split, false)
+  assert.equal(media.primaryKind, "media")
+  const items = media.segments[0].items
+  assert.equal(items.map((item) => item.type).join(","), "clock,visualizer,title")
+  assert.equal(items[1].width, 16)
+  assert.equal(items[2].width, 4 * 7)
+  assert.ok(media.width > compact.width)
+
+  const longTitle = Core.pillIdleLayout(measure, { hasMedia: true, clockText: "10:30 AM", mediaTitle: "Long ".repeat(40) })
+  const longTitleItem = longTitle.segments[0].items.find((item) => item.type === "title")
+  assert.equal(longTitleItem.width, 96, "media title caps at 96px")
+
+  const charging = Core.pillIdleLayout(measure, { charging: true, clockText: "10:30 AM", percentText: "85%" })
+  assert.equal(charging.primaryKind, "charging")
+  assert.equal(charging.segments[0].items.map((item) => item.type).join(","), "clock,chargeRing,percent")
+  assert.equal(charging.segments[0].items[1].width, 24)
+  assert.equal(charging.segments[0].items[2].width, 3 * 8)
+
+  const toggles = Core.pillIdleLayout(measure, {
+    clockText: "10:30 AM",
+    toggleChips: [{ kind: "night", glyph: "N", label: "Night light" }, { kind: "awake", glyph: "W", label: "Stay awake" }],
+    statusGlyphs: ["S"]
+  })
+  const toggleItems = toggles.segments[0].items.filter((item) => item.type === "toggleChip")
+  assert.equal(toggleItems.length, 2)
+  assert.equal(toggleItems[0].width, 22)
+  assert.equal(toggleItems[1].width, 22)
+  assert.ok(toggles.width > compact.width + toggleItems[0].width + toggleItems[1].width)
+})
+
+test("charging with media splits the media visualizer into a small side capsule", () => {
+  const layout = Core.pillIdleLayout(measure, {
+    charging: true,
+    hasMedia: true,
+    clockText: "10:30 AM",
+    percentText: "85%",
+    mediaTitle: "Song"
+  })
+  assert.equal(layout.split, true)
+  assert.equal(layout.segments.length, 2)
+  assert.equal(layout.segments[0].kind, "charging")
+  assert.equal(layout.segments[1].kind, "mediaMini")
+  assert.equal(layout.companionKind, "mediaMini")
+  assert.equal(layout.segments[1].items.length, 1)
+  assert.equal(layout.segments[1].items[0].type, "visualizer")
+  assert.equal(layout.width, layout.primaryWidth + layout.companionWidth + layout.gap)
+})
+
+test("media splits into a single companion capsule for timer, terminal, or both", () => {
+  const media = { hasMedia: true, clockText: "10:30 AM", mediaTitle: "Song", mediaTime: "0:42 / 3:10" }
+  const timer = Core.pillIdleLayout(measure, { ...media, timer: true, timerText: "12:34" })
+  assert.equal(timer.split, true)
+  assert.equal(timer.segments.length, 2)
+  assert.equal(timer.companionKind, "timer")
+  assert.equal(timer.segments[1].items.map((item) => item.type).join(","), "timerGlyph,timerText")
+  assert.equal(timer.width, timer.primaryWidth + timer.companionWidth + timer.gap)
+
+  const terminal = Core.pillIdleLayout(measure, { ...media, terminal: true })
+  assert.equal(terminal.split, true)
+  assert.equal(terminal.segments.length, 2)
+  assert.equal(terminal.companionKind, "terminal")
+  assert.equal(terminal.segments[1].items.map((item) => item.type).join(","), "terminalGlyph")
+
+  const both = Core.pillIdleLayout(measure, { ...media, timer: true, timerText: "12:34", terminal: true })
+  assert.equal(both.split, true)
+  assert.equal(both.segments.length, 2, "timer and terminal share one companion capsule")
+  assert.equal(both.companionKind, "companion")
+  assert.equal(both.companionItems.map((item) => item.type).join(","), "timerGlyph,timerText,terminalGlyph")
+  assert.equal(both.width, both.primaryWidth + both.companionWidth + both.gap)
+
+  const triple = Core.pillIdleLayout(measure, { ...media, charging: true, percentText: "90%", timer: true, timerText: "5:00", terminal: true })
+  assert.equal(triple.segments.length, 2)
+  assert.equal(triple.primaryKind, "charging")
+  assert.equal(triple.companionKind, "companion")
+  assert.equal(triple.companionItems.map((item) => item.type).join(","), "visualizer,timerGlyph,timerText,terminalGlyph")
+})
+
+test("pillObstructed ignores small bottom floating pills and catches full-width, fullscreen, or top-overlapping windows", () => {
+  const monitor = { x: 0, y: 0, width: 1366, height: 768 }
+  const opts = (windows) => ({ monitor, windows, pillTop: 4, pillHeight: 32, pillWidth: 160, margin: 16, widthRatio: 0.75 })
+
+  // Empty desktop
+  assert.equal(Core.pillObstructed(opts([])), false)
+
+  // Small pinned Wispr Flow status pill at bottom center
+  assert.equal(Core.pillObstructed(opts([
+    { mapped: true, hidden: false, visible: true, floating: true, pinned: true, fullscreen: 0, at: [623, 696], size: [120, 72] }
+  ])), false)
+
+  // Small floating window in bottom-left corner
+  assert.equal(Core.pillObstructed(opts([
+    { mapped: true, hidden: false, floating: true, fullscreen: 0, at: [20, 500], size: [400, 220] }
+  ])), false)
+
+  // Normal tiled window (near full-width)
+  assert.equal(Core.pillObstructed(opts([
+    { mapped: true, hidden: false, floating: false, fullscreen: 0, at: [17, 12], size: [1332, 744] }
+  ])), true)
+
+  // Wide floating window (>= 75% width) even below the pill
+  assert.equal(Core.pillObstructed(opts([
+    { mapped: true, hidden: false, floating: true, fullscreen: 0, at: [100, 200], size: [1100, 400] }
+  ])), true)
+
+  // Small floating window overlapping the top-center pill clearance zone
+  assert.equal(Core.pillObstructed(opts([
+    { mapped: true, hidden: false, floating: true, fullscreen: 0, at: [620, 20], size: [200, 120] }
+  ])), true)
+
+  // Fullscreen window
+  assert.equal(Core.pillObstructed(opts([
+    { mapped: true, hidden: false, floating: false, fullscreen: 2, at: [0, 0], size: [600, 400] }
+  ])), true)
+
+  // Hidden/unmapped windows are ignored
+  assert.equal(Core.pillObstructed(opts([
+    { mapped: false, hidden: false, floating: false, fullscreen: 2, at: [0, 0], size: [1366, 768] },
+    { mapped: true, hidden: true, floating: false, fullscreen: 0, at: [0, 0], size: [1366, 768] }
+  ])), false)
+
+  // Secondary monitor offset
+  assert.equal(Core.pillObstructed({
+    monitor: { x: 1920, y: 0, width: 1920, height: 1080 },
+    windows: [{ mapped: true, floating: true, fullscreen: 0, at: [2800, 1000], size: [140, 60] }],
+    pillTop: 4, pillHeight: 32, pillWidth: 160, margin: 16
+  }), false)
 })
 
 test("Now Playing card height reserves the shared tab bar and shrinks without media", () => {
