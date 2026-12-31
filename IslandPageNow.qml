@@ -126,17 +126,19 @@ Item {
       Item {
         anchors { left: parent.left; right: parent.right; top: parent.top }
         height: 12
-        T {
+        DialNumber {
           id: posText
           anchors { left: parent.left; verticalCenter: parent.verticalCenter }
           text: root.fmt(root.pos)
-          font.pixelSize: 10
+          color: root.dim
+          font: Qt.font({ family: Style.font.family, pixelSize: 10 })
         }
-        T {
+        DialNumber {
           id: lenText
           anchors { right: parent.right; verticalCenter: parent.verticalCenter }
           text: root.fmt(root.len)
-          font.pixelSize: 10
+          color: root.dim
+          font: Qt.font({ family: Style.font.family, pixelSize: 10 })
         }
       }
       GlassSlider {
