@@ -14,6 +14,7 @@ const Core = vm.runInNewContext(`${source}
   pillBadgeLayout,
   pillCompactLayout,
   pillIdleLayout,
+  pillIdleHoverTarget,
   pillObstructed,
   pillNowHeight,
   pillFooterHeight,
@@ -165,8 +166,8 @@ test("idle pill grows for media, charging and enabled toggles", () => {
   })
   const toggleItems = toggles.segments[0].items.filter((item) => item.type === "toggleChip")
   assert.equal(toggleItems.length, 2)
-  assert.equal(toggleItems[0].width, 22)
-  assert.equal(toggleItems[1].width, 22)
+  assert.equal(toggleItems[0].width, 14)
+  assert.equal(toggleItems[1].width, 14)
   assert.ok(toggles.width > compact.width + toggleItems[0].width + toggleItems[1].width)
 })
 
@@ -215,6 +216,121 @@ test("media splits into a single companion capsule for timer, terminal, or both"
   assert.equal(triple.primaryKind, "charging")
   assert.equal(triple.companionKind, "companion")
   assert.equal(triple.companionItems.map((item) => item.type).join(","), "visualizer,timerGlyph,timerText,terminalGlyph")
+})
+
+test("idle split hover routing covers every charging/media/timer/terminal combination", () => {
+  const targetForType = (type) => {
+    if (type === "visualizer") return "media"
+    if (type === "timerGlyph" || type === "timerText") return "timer"
+    if (type === "terminalGlyph") return "terminal"
+    throw new Error(`unexpected companion item ${type}`)
+  }
+
+  for (const charging of [false, true]) {
+    for (const hasMedia of [false, true]) {
+      for (const timer of [false, true]) {
+        for (const terminal of [false, true]) {
+          const layout = Core.pillIdleLayout(measure, {
+            charging,
+            hasMedia,
+            timer,
+            terminal,
+            clockText: "10:30 AM",
+            percentText: "85%",
+            mediaTitle: "Song",
+            timerText: timer ? "12:34" : ""
+          })
+          const label = `charging=${charging} media=${hasMedia} timer=${timer} terminal=${terminal}`
+          const expectedPrimary = charging ? "charging" : hasMedia ? "media" : "compact"
+          assert.equal(layout.primaryKind, expectedPrimary, label)
+          assert.equal(layout.split, layout.companionItems.length > 0, label)
+
+          // Primary capsule always opens the main expanded pill menu.
+          assert.equal(Core.pillIdleHoverTarget(layout, layout.primaryWidth / 2), "main", `${label} main center`)
+          assert.equal(Core.pillIdleHoverTarget(layout, 0), "main", `${label} main left edge`)
+          assert.equal(Core.pillIdleHoverTarget(layout, layout.primaryWidth), "main", `${label} main right edge`)
+
+          if (!layout.split) {
+            assert.equal(Core.pillIdleHoverTarget(layout, layout.primaryWidth + 20), "", `${label} outside`)
+            continue
+          }
+
+          // Every companion visual item routes to the feature it represents.
+          let cursor = layout.primaryWidth + layout.gap + layout.companionPadding
+          for (const item of layout.companionItems) {
+            const center = cursor + item.width / 2
+            assert.equal(
+              Core.pillIdleHoverTarget(layout, center),
+              targetForType(item.type),
+              `${label} ${item.type} center`
+            )
+            cursor += item.width + layout.companionSpacing
+          }
+
+          // Companion padding and inter-item gaps still route to the capsule.
+          const companionStart = layout.primaryWidth + layout.gap
+          const firstTarget = targetForType(layout.companionItems[0].type)
+          const lastTarget = targetForType(layout.companionItems[layout.companionItems.length - 1].type)
+          assert.equal(
+            Core.pillIdleHoverTarget(layout, companionStart + 1),
+            firstTarget,
+            `${label} companion left padding`
+          )
+          assert.equal(
+            Core.pillIdleHoverTarget(layout, companionStart + layout.companionWidth - 1),
+            lastTarget,
+            `${label} companion right padding`
+          )
+
+          // Empty gap between capsules belongs to neither pill.
+          if (layout.gap > 4) {
+            assert.equal(
+              Core.pillIdleHoverTarget(layout, layout.primaryWidth + layout.gap / 2),
+              "",
+              `${label} capsule gap`
+            )
+          }
+        }
+      }
+    }
+  }
+})
+
+test("charging plus media visualizer split routes companion hover to media", () => {
+  const layout = Core.pillIdleLayout(measure, {
+    charging: true,
+    hasMedia: true,
+    clockText: "10:30 AM",
+    percentText: "85%",
+    mediaTitle: "Song"
+  })
+  assert.equal(layout.companionKind, "mediaMini")
+  const companionCenter = layout.primaryWidth + layout.gap + layout.companionWidth / 2
+  assert.equal(Core.pillIdleHoverTarget(layout, layout.primaryWidth / 2), "main")
+  assert.equal(Core.pillIdleHoverTarget(layout, companionCenter), "media")
+})
+
+test("combined companion routes timer and terminal regions separately", () => {
+  const layout = Core.pillIdleLayout(measure, {
+    hasMedia: true,
+    timer: true,
+    terminal: true,
+    clockText: "10:30 AM",
+    mediaTitle: "Song",
+    timerText: "12:34"
+  })
+  assert.equal(layout.companionKind, "companion")
+  const types = layout.companionItems.map((item) => item.type)
+  assert.equal(types.join(","), "timerGlyph,timerText,terminalGlyph")
+  let cursor = layout.primaryWidth + layout.gap + layout.companionPadding
+  const centers = {}
+  for (const item of layout.companionItems) {
+    centers[item.type] = cursor + item.width / 2
+    cursor += item.width + layout.companionSpacing
+  }
+  assert.equal(Core.pillIdleHoverTarget(layout, centers.timerGlyph), "timer")
+  assert.equal(Core.pillIdleHoverTarget(layout, centers.timerText), "timer")
+  assert.equal(Core.pillIdleHoverTarget(layout, centers.terminalGlyph), "terminal")
 })
 
 test("pillObstructed ignores small bottom floating pills and catches full-width, fullscreen, or top-overlapping windows", () => {

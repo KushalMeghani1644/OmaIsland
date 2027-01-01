@@ -396,10 +396,18 @@ Item { id: root; property var shell: null; property var manifest: null; property
   Connections { target: Hyprland; function onRawEvent(event) { root.handleHyprlandEvent(event.name,event.data); root.scheduleHyprRefresh(event.name) } }
   readonly property bool pomodoroInstalled: root.hasBarEntry("kushal.pomodoro")
   property bool pomodoroRunning: false; property int pomodoroRemainingSec: 0; property string pomodoroMode: "focus"; property int pomodoroCycle: 0; property int pomodoroTotalFocus: 0
-  Process { id: pomodoroProc; command: ["omarchy-shell","kushal.pomodoro","state"]; stdout: StdioCollector { waitForEnd: true; onStreamFinished: { try { var s=JSON.parse(text); root.pomodoroRunning=!!(s&&s.running===true); root.pomodoroRemainingSec=Math.max(0,Math.floor(Number(s&&s.remainingSec)||0)); root.pomodoroMode=String((s&&s.mode)||"focus"); root.pomodoroCycle=Math.max(0,Math.floor(Number(s&&s.completedInCycle)||0)); root.pomodoroTotalFocus=Math.max(0,Math.floor(Number(s&&s.totalFocus)||0)) } catch(e) {} } } }
+  property int pomodoroTotalSec: 0; property int pomodoroFocusMinutes: 25; property int pomodoroShortMinutes: 5; property int pomodoroLongMinutes: 15
+  Process { id: pomodoroProc; command: ["omarchy-shell","kushal.pomodoro","state"]; stdout: StdioCollector { waitForEnd: true; onStreamFinished: { try { var s=JSON.parse(text); root.pomodoroRunning=!!(s&&s.running===true); root.pomodoroRemainingSec=Math.max(0,Math.floor(Number(s&&s.remainingSec)||0)); root.pomodoroMode=String((s&&s.mode)||"focus"); root.pomodoroCycle=Math.max(0,Math.floor(Number(s&&s.completedInCycle)||0)); root.pomodoroTotalFocus=Math.max(0,Math.floor(Number(s&&s.totalFocus)||0)); root.pomodoroTotalSec=Math.max(0,Math.floor(Number(s&&s.totalSec)||0)); root.pomodoroFocusMinutes=Math.max(1,Math.floor(Number(s&&s.focusMinutes)||25)); root.pomodoroShortMinutes=Math.max(1,Math.floor(Number(s&&s.shortMinutes)||5)); root.pomodoroLongMinutes=Math.max(1,Math.floor(Number(s&&s.longMinutes)||15)) } catch(e) {} } } }
   Timer { id: pomodoroQuickPoll; interval: 180; repeat: false; onTriggered: { if(!pomodoroProc.running)pomodoroProc.running=true } }
   function pomodoroRefreshSoon() { pomodoroQuickPoll.restart() }
   function openTimerMenu() { root.settingsFocus="timer"; root.settingsMenuOpen=true; root.pomodoroRefreshSoon() }
+  function activateIdleTarget(target, pin) {
+    var t=String(target||"")
+    if(t==="main"){ leaveTimer.stop();root.forcedOpen=false;root.hovered=true;return }
+    if(t==="media"){ leaveTimer.stop();root.page=0;if(pin===true)root.forcedOpen=true;else{root.forcedOpen=false;root.hovered=true}return }
+    if(t==="timer"){ leaveTimer.stop();root.openTimerMenu();return }
+    if(t==="terminal"){ leaveTimer.stop();root.openTerminal();return }
+  }
   Timer { id: pomodoroPoll; interval: root.pomodoroRunning?1000:5000; repeat: true; running: root.pomodoroInstalled; triggeredOnStart: true; onTriggered: { if(!pomodoroProc.running)pomodoroProc.running=true } }
   readonly property bool timerActive: root.pomodoroRunning&&root.pomodoroRemainingSec>0
   readonly property string timerText: root.timerActive?root.fmt(root.pomodoroRemainingSec):""
@@ -546,7 +554,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
   readonly property real pageTop: 14; readonly property real tabBarHeight: 52; readonly property real tabBarBottomMargin: 10; readonly property real pageTabGap: 8; readonly property real tabReserve: 70
   readonly property int controlsFooterChips: root.footerPanels.length + root.barWidgets.length + root.trayVisibleItems.length + (root.trayOverflow > 0 ? 1 : 0)
   readonly property real controlsFooterHeight: IslandCore.pillFooterHeight({ chips: root.controlsFooterChips })
-  readonly property real maxCardH: 246; readonly property real systemMenuHeight: 380; readonly property real storageMenuHeight: 380; readonly property real timerMenuHeight: 248; readonly property real notifMenuWidth: 540; readonly property real notifMenuHeight: 440;
+  readonly property real maxCardH: 246; readonly property real systemMenuHeight: 380; readonly property real storageMenuHeight: 380; readonly property real timerMenuHeight: 332; readonly property real notifMenuWidth: 540; readonly property real notifMenuHeight: 440;
   readonly property real nowHeight: IslandCore.pillNowHeight({ hasMedia: root.hasMedia })
   readonly property real controlsHeight: IslandCore.pillControlsHeight({ hasSource: root.source !== null, brightness: root.brightnessAvailable, footerHeight: root.controlsFooterHeight, moreOpen: root.controlsMoreOpen }) + (root.controlsMoreOpen ? 32 : 0)
   readonly property real systemHeight: IslandCore.pillSystemHeight({ moreOpen: root.systemMoreOpen })
@@ -825,7 +833,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
       HoverHandler { id: islandHover; Component.onCompleted: parent=win.contentItem
         function overMainPill() {
           if (!root.idleSplitActive) return true
-          return point.position.x <= pill.x + pill.width + 2
+          return IslandCore.pillIdleHoverTarget(root.idleLayout, point.position.x - pill.x) === "main"
         }
         onHoveredChanged: {
           if (hovered) {
@@ -959,16 +967,14 @@ Item { id: root; property var shell: null; property var manifest: null; property
               SequentialAnimation on height { running: root.playing&&view.idle&&!root.idleCharging; loops: Animation.Infinite; NumberAnimation { to: 14; duration: modelData; easing.type: Easing.InOutSine }
                 NumberAnimation { to: 3; duration: modelData*.9; easing.type: Easing.InOutSine } } } } }
           T { visible: root.hasMedia&&!root.idleCharging; width: Math.min(96,Math.ceil(root.pillTextWidth("body",text))); text: root.hasMedia?String(root.player.trackTitle||""):""; elide: Text.ElideRight; color: root.fg; anchors.verticalCenter: parent.verticalCenter }
-          // Sleek circular icon badges for active toggles (night light, stay awake, DND, recording).
-          Repeater { model: root.idleToggleChips; delegate: Rectangle {
+          // Monochrome glyphs for active toggles (night light, stay awake, DND, recording).
+          Repeater { model: root.idleToggleChips; delegate: Item {
             required property var modelData
-            readonly property color badgeColor: modelData.urgent ? root.urgent : (modelData.kind==="night" ? root.orange : modelData.kind==="awake" ? root.yellow : root.accent)
-            width: 22; height: 22; radius: 11; anchors.verticalCenter: parent.verticalCenter
-            color: Qt.rgba(badgeColor.r, badgeColor.g, badgeColor.b, toggleChipMouse.containsMouse ? 0.28 : 0.16)
+            width: Math.max(14, Math.ceil(root.pillTextWidth("glyph", modelData.glyph)))
+            height: 22; anchors.verticalCenter: parent.verticalCenter
             scale: toggleChipMouse.pressed ? 0.88 : (toggleChipMouse.containsMouse ? 1.08 : 1.0)
-            Behavior on color { ColorAnimation { duration: Style.duration(140) } }
             Behavior on scale { enabled: pill.animate; SpringAnimation { spring: 7.2; damping: 0.52; epsilon: 0.004 } }
-            G { anchors.centerIn: parent; text: modelData.glyph; color: parent.badgeColor; font.pixelSize: 12
+            G { anchors.centerIn: parent; text: modelData.glyph; color: root.fg; font.pixelSize: 13
               SequentialAnimation on opacity { running: modelData.kind==="rec"&&view.idle; loops: Animation.Infinite
                 NumberAnimation { to: 0.45; duration: 750; easing.type: Easing.InOutSine }
                 NumberAnimation { to: 1.0; duration: 750; easing.type: Easing.InOutSine } } }
@@ -1080,6 +1086,27 @@ Item { id: root; property var shell: null; property var manifest: null; property
           RoundChip { box: 24; glyph: root.connectedWifi?"󰤨":Networking.wifiEnabled?"󰤭":"󰤮"; ink: root.connectedWifi?root.fg:root.dim; tip: "Wi-Fi settings"; onHit: root.toggleSettingsMenu("wifi") }
           RoundChip { box: 24; glyph: root.btConnectedName!==""?"󰂱":root.btAdapter&&root.btAdapter.enabled?"󰂯":"󰂲"; ink: root.btAdapter&&root.btAdapter.enabled?root.fg:root.dim; tip: "Bluetooth settings"
             onHit: root.toggleSettingsMenu("bluetooth") } }
+          Column {
+            anchors { right: settingsShortcutButtons.right; top: settingsShortcutButtons.bottom; topMargin: 4 }
+            width: settingsShortcutButtons.width
+            spacing: 1
+            opacity: settingsShortcutButtons.opacity
+            visible: settingsShortcutButtons.visible
+            z: 10
+            T {
+              width: parent.width; horizontalAlignment: Text.AlignRight
+              text: Qt.formatTime(root.clockDate, "h:mm AP")
+              color: root.fg
+              font.pixelSize: 10
+              font.bold: true
+            }
+            T {
+              width: parent.width; horizontalAlignment: Text.AlignRight
+              text: Qt.formatDate(root.clockDate, "ddd, d MMM")
+              color: root.dim
+              font.pixelSize: 9
+            }
+          }
         }
         GlassTabBar {
           id: glassTabBar
@@ -1142,22 +1169,28 @@ Item { id: root; property var shell: null; property var manifest: null; property
           Repeater { model: [380,520,440,600]; delegate: Rectangle {
             required property int modelData; required property int index; x: index*4.5; width: 3; radius: 1.5; anchors.verticalCenter: parent.verticalCenter; color: root.playing?root.green:root.dim; height: 4
             SequentialAnimation on height { running: root.playing&&companionPill.shown&&root.idleCharging&&root.hasMedia; loops: Animation.Infinite; NumberAnimation { to: 14; duration: modelData; easing.type: Easing.InOutSine }
-              NumberAnimation { to: 3; duration: modelData*.9; easing.type: Easing.InOutSine } } } }
-          MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.page=0; root.forcedOpen=true } } }
+              NumberAnimation { to: 3; duration: modelData*.9; easing.type: Easing.InOutSine } } } } }
         Item { id: companionTimer; visible: root.timerActive; width: companionTimerRow.implicitWidth; height: companionTimerRow.implicitHeight; anchors.verticalCenter: parent.verticalCenter
           Row { id: companionTimerRow; spacing: 6
             G { text: "󰔛"; color: root.pomodoroMode==="long"?root.urgent:root.accent; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
-            DialNumber { visible: root.timerText!==""; text: root.timerText; color: root.fg; font: pill.baseFont; anchors.verticalCenter: parent.verticalCenter } }
-          MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-            onEntered: { leaveTimer.stop(); root.openTimerMenu() }
-            onClicked: root.openTimerMenu() } }
+            DialNumber { visible: root.timerText!==""; text: root.timerText; color: root.fg; font: pill.baseFont; anchors.verticalCenter: parent.verticalCenter } } }
         Item { id: terminalBackgroundChip; visible: root.terminalBackgroundAlive&&!root.terminalOpen; width: 18; height: 18; anchors.verticalCenter: parent.verticalCenter
           G { id: terminalBackgroundGlyph; anchors.centerIn: parent; text: ""; color: root.terminalBackgroundRunning?root.accent:root.dim; opacity: root.terminalBackgroundRunning?1:.62; font.pixelSize: 14
             SequentialAnimation on opacity { running: root.terminalBackgroundRunning&&companionPill.shown; loops: Animation.Infinite; NumberAnimation { to: .42; duration: 900; easing.type: Easing.InOutSine }
-              NumberAnimation { to: 1; duration: 900; easing.type: Easing.InOutSine } } }
-          MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-            onEntered: root.showTip(strings.t("terminal.title")+(root.terminalBackgroundCommands.length>0?" · "+root.terminalBackgroundCommands.join(", "):" · "+strings.t("terminal.backgroundRunning")),parent)
-            onExited: root.hideTip(parent); onClicked: root.openTerminal() } }
+              NumberAnimation { to: 1; duration: 900; easing.type: Easing.InOutSine } } } }
+      }
+      MouseArea { id: companionMouse; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.LeftButton; cursorShape: Qt.PointingHandCursor; z: 5
+        function targetAt(mx) {
+          return IslandCore.pillIdleHoverTarget(root.idleLayout, root.idleLayout.primaryWidth + root.idleLayout.gap + mx)
+        }
+        function openAt(mx, pin) {
+          if (!companionPill.shown || !root.idleSplitActive) return
+          var target = targetAt(mx)
+          if (target !== "" && target !== "main") root.activateIdleTarget(target, pin)
+        }
+        onEntered: openAt(mouseX, false)
+        onPositionChanged: function(mouse) { if (companionPill.shown && root.idleSplitActive && !root.expanded) openAt(mouse.x, false) }
+        onClicked: function(mouse) { openAt(mouse.x, true) }
       }
       LiquidGlass { visible: root.liquidGlassActive; anchors.fill: parent; radius: companionPill.radius; foreground: true; sheen: 1; chroma: 0.24; pointerX: 0.5; pointerY: 0.0; pointerActive: 0; glowX: 0.5; glowY: 0.5; glowAmount: 0; expandedAmount: 0; z: 300 }
     }
