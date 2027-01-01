@@ -556,7 +556,7 @@ function toggleItems(){
 var out=[];
 for(var i=0;i<toggles.length;i++){
 var chip=toggles[i]||({});
-out.push({type:"toggleChip",kind:String(chip.kind||""),glyph:String(chip.glyph||""),text:String(chip.label||""),width:22})
+out.push({type:"toggleChip",kind:String(chip.kind||""),glyph:String(chip.glyph||""),text:String(chip.label||""),width:Math.max(14,glyphWidth(String(chip.glyph||"")))})
 }
 return out
 }
@@ -614,7 +614,57 @@ var total=0;
 for(var s=0;s<segments.length;s++)total+=segments[s].width;
 if(segments.length>1)total+=gap*(segments.length-1);
 var companion=segments.length>1?segments[1]:null;
-return{width:Math.ceil(total),height:height,gap:gap,split:segments.length>1,segments:segments,primaryKind:segments[0].kind,primaryWidth:segments[0].width,companionKind:companion?companion.kind:"",companionWidth:companion?companion.width:0,companionItems:companion?companion.items:[],charging:charging,media:media,timer:timer,terminal:terminal}
+return{width:Math.ceil(total),height:height,gap:gap,split:segments.length>1,segments:segments,primaryKind:segments[0].kind,primaryWidth:segments[0].width,companionKind:companion?companion.kind:"",companionWidth:companion?companion.width:0,companionPadding:sidePad,companionSpacing:sideSpacing,companionItems:companion?companion.items:[],charging:charging,media:media,timer:timer,terminal:terminal}
+}
+// Map a pointer x (relative to the primary pill's left edge) to the split
+// panel it belongs to: "main", "media", "timer", "terminal", or "".
+// The primary capsule always opens the main expanded pill; the companion
+// capsule routes each of its visual items to the feature it represents.
+function pillIdleHoverTarget(layout, x){
+if(!layout||typeof layout!=="object")return"";
+var px=Number(x);
+if(!isFinite(px))return"";
+var width=Number(layout.primaryWidth)||0;
+if(layout.split!==true)return px>=0&&px<=width?"main":"";
+var gap=Number(layout.gap)||0;
+var slop=Math.min(2,gap/2);
+if(px>=0&&px<=width+slop)return"main";
+var companionStart=width+gap;
+var companionWidth=Number(layout.companionWidth)||0;
+if(px<companionStart-slop||px>companionStart+companionWidth+slop)return"";
+var items=Array.isArray(layout.companionItems)?layout.companionItems:[];
+if(items.length===0)return"";
+function targetOf(type){
+if(type==="visualizer")return"media";
+if(type==="timerGlyph"||type==="timerText")return"timer";
+if(type==="terminalGlyph")return"terminal";
+return""
+}
+var padding=Number(layout.companionPadding);
+if(!isFinite(padding))padding=12;
+var spacing=Number(layout.companionSpacing);
+if(!isFinite(spacing))spacing=8;
+var ranges=[];
+var cursor=companionStart+padding;
+for(var i=0;i<items.length;i++){
+var item=items[i]||({});
+var itemWidth=Math.max(0,Number(item.width)||0);
+ranges.push({start:cursor,end:cursor+itemWidth,target:targetOf(String(item.type||""))});
+cursor+=itemWidth+spacing;
+}
+var rel=Math.max(companionStart,Math.min(companionStart+companionWidth,px));
+for(var j=0;j<ranges.length;j++){
+if(rel>=ranges[j].start&&rel<=ranges[j].end)return ranges[j].target;
+}
+if(rel<ranges[0].start)return ranges[0].target;
+if(rel>ranges[ranges.length-1].end)return ranges[ranges.length-1].target;
+for(var k=0;k<ranges.length-1;k++){
+if(rel>ranges[k].end&&rel<ranges[k+1].start){
+var mid=(ranges[k].end+ranges[k+1].start)/2;
+return rel<=mid?ranges[k].target:ranges[k+1].target;
+}
+}
+return""
 }
 // Decide whether the idle pill should auto-hide based on actual window geometry.
 // Small floating/pinned windows away from the top pill (e.g. a bottom dictation
