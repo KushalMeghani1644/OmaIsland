@@ -152,41 +152,42 @@ Item {
           font.pixelSize: 8
           font.letterSpacing: .5
         }
-        T {
+        DialNumber {
           anchors { right: parent.right; rightMargin: 12; top: parent.top; topMargin: 8 }
           text: strings.tn("storage.filesystems", islandPart.summary.filesystemCount).arg(islandPart.summary.filesystemCount)
             + " · " + strings.tn("storage.count", islandPart.summary.mountCount).arg(islandPart.summary.mountCount)
-          font.pixelSize: 8
+          color: root.dim
+          font: Qt.font({ family: Style.font.family, pixelSize: 8 })
         }
-        T {
+        DialNumber {
           x: 12
           y: 23
           width: 72
           height: 30
           text: Math.round(islandPart.summary.percent) + "%"
           color: islandPart.levelColor(islandPart.summary.percent)
-          font.pixelSize: 24
-          font.bold: true
-          verticalAlignment: Text.AlignVCenter
+          font: Qt.font({ family: Style.font.family, pixelSize: 24, bold: true })
         }
-        T {
-          anchors { left: parent.left; leftMargin: 84; right: parent.right; rightMargin: 12; top: parent.top; topMargin: 21 }
+        DialNumber {
+          x: 84
+          y: 21
+          width: parent.width - 96
           text: SystemModel.formatStorageSize(islandPart.summary.used) + " " + strings.t("storage.used")
             + " · " + SystemModel.formatStorageSize(islandPart.summary.total) + " " + strings.t("storage.total")
             + " · " + SystemModel.formatStorageSize(islandPart.summary.available) + " " + strings.t("storage.free")
-          elide: Text.ElideRight
           color: root.fg
-          font.pixelSize: 9
+          font: Qt.font({ family: Style.font.family, pixelSize: 9 })
         }
-        T {
-          anchors { left: parent.left; leftMargin: 84; right: parent.right; rightMargin: 12; top: parent.top; topMargin: 37 }
+        DialNumber {
+          x: 84
+          y: 37
+          width: parent.width - 96
           text: islandPart.swap.total > 0
             ? strings.t("storage.swap") + " " + Math.round(islandPart.swap.percent) + "% · "
               + SystemModel.formatStorageSize(islandPart.swap.used) + " / " + SystemModel.formatStorageSize(islandPart.swap.total)
             : strings.t("storage.swap") + " · " + strings.t("storage.noSwap")
-          elide: Text.ElideRight
           color: islandPart.swap.total > 0 ? islandPart.levelColor(islandPart.swap.percent) : root.dim
-          font.pixelSize: 8
+          font: Qt.font({ family: Style.font.family, pixelSize: 8 })
         }
         Rectangle {
           x: 12
@@ -279,12 +280,11 @@ Item {
               color: storageRow.barColor
               font.pixelSize: 12
             }
-            T {
+            DialNumber {
               anchors.verticalCenter: parent.verticalCenter
               text: Math.round(storageRow.mount.percent) + "%"
               color: storageRow.barColor
-              font.pixelSize: 12
-              font.bold: true
+              font: Qt.font({ family: Style.font.family, pixelSize: 12, bold: true })
             }
           }
           T {
@@ -336,30 +336,25 @@ Item {
               Behavior on width { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
             }
           }
-          T {
+          DialNumber {
             id: capacityLabel
-            anchors {
-              left: parent.left
-              leftMargin: 12
-              right: inodeLabel.left
-              rightMargin: 10
-              bottom: parent.bottom
-              bottomMargin: 6
-            }
+            x: 12
+            width: Math.max(0, parent.width - 24 - inodeLabel.width - 10)
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 6
             text: SystemModel.formatStorageSize(storageRow.mount.used) + " / " + SystemModel.formatStorageSize(storageRow.mount.total)
               + " · " + SystemModel.formatStorageSize(storageRow.mount.available) + " " + strings.t("storage.free")
-            elide: Text.ElideRight
             color: root.dim
-            font.pixelSize: 8
+            font: Qt.font({ family: Style.font.family, pixelSize: 8 })
           }
-          T {
+          DialNumber {
             id: inodeLabel
             anchors { right: parent.right; rightMargin: 12; bottom: parent.bottom; bottomMargin: 6 }
             text: storageRow.mount.inodes
               ? strings.t("storage.inodes") + " " + Math.round(storageRow.mount.inodes.percent) + "%"
               : strings.t("storage.noInodes")
             color: storageRow.mount.inodes ? islandPart.levelColor(storageRow.mount.inodes.percent) : root.dim
-            font.pixelSize: 8
+            font: Qt.font({ family: Style.font.family, pixelSize: 8 })
           }
           MouseArea {
             id: rowMouse

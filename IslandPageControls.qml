@@ -192,10 +192,11 @@ Item {
             border.width: 1
             border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, overflowMouse.containsMouse ? 0.24 : 0.13)
           }
-          T {
+          DialNumber {
             anchors.centerIn: parent
             text: "+" + root.trayOverflow
-            font.pixelSize: 9
+            color: root.dim
+            font: Qt.font({ family: Style.font.family, pixelSize: 9 })
           }
           MouseArea {
             id: overflowMouse

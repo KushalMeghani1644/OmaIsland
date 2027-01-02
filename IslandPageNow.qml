@@ -170,17 +170,17 @@ Item {
     Column {
       anchors.centerIn: parent
       spacing: 2
-      T {
+      DialNumber {
         anchors.horizontalCenter: parent.horizontalCenter
         text: Qt.formatTime(root.clockDate, "h:mm:ss AP")
         color: root.fg
-        font.pixelSize: 26
-        font.bold: true
+        font: Qt.font({ family: Style.font.family, pixelSize: 26, bold: true })
       }
-      T {
+      DialNumber {
         anchors.horizontalCenter: parent.horizontalCenter
         text: Qt.formatDate(root.clockDate, "dddd, d MMMM")
-        font.pixelSize: 13
+        color: root.dim
+        font: Qt.font({ family: Style.font.family, pixelSize: 13 })
       }
     }
   }

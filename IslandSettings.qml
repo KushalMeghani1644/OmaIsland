@@ -93,7 +93,7 @@ Item { id: islandPart; property var island: null; property var root: island; pro
     Item { x: 18; y: 14; width: parent.width-36; height: 34; G { id: settingsGlyphText; anchors { left: parent.left; verticalCenter: parent.verticalCenter }
         text: root.settingsGlyph; font.pixelSize: 23 }
       Row { id: settingsHeaderActions; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-        spacing: 10; T { visible: root.settingsFocus==="battery"; text: root.batteryPresent?Commons.I18n.formatNumber(Math.round(root.batteryFraction*100))+"%":"—"; color: root.fg; font.pixelSize: 22; font.bold: true
+        spacing: 10; DialNumber { visible: root.settingsFocus==="battery"; text: root.batteryPresent?Commons.I18n.formatNumber(Math.round(root.batteryFraction*100))+"%":"—"; color: root.fg; font: Qt.font({family:Style.font.family,pixelSize:22,bold:true})
           anchors.verticalCenter: parent.verticalCenter }
         TogglePill { visible: root.settingsFocus==="wifi"?root.wifiTogglable:root.settingsFocus==="bluetooth"&&root.btAdapter!==null; anchors.verticalCenter: parent.verticalCenter
           checked: root.settingsFocus==="wifi"?root.wifiTogglable&&Networking.wifiEnabled:root.btAdapter!==null&&root.btAdapter.enabled; onToggled: { if(root.settingsFocus==="wifi")root.toggleWifiRadio();else if(root.settingsFocus==="bluetooth")root.toggleBluetoothRadio() } }
@@ -109,12 +109,12 @@ Item { id: islandPart; property var island: null; property var root: island; pro
     Row { opacity: root.settingsFocus==="battery"?1:0; visible: opacity>.01; x: 18; y: 74; width: parent.width-36; height: 26; spacing: 12; Repeater {
         model: [{label:strings.t("battery.size"),value:root.batteryReading("size")||"—"},{label:strings.t("battery.health"),value:root.batteryReading("health")||"—"},{label:UPower.onBattery?strings.t("battery.timeLeft"):strings.t("battery.timeToFull"),value:root.batteryReading("time")||"—"}]
         delegate: Column { required property var modelData; width: (parent.width-24)/3; spacing: 3; T { width: parent.width; text: modelData.label; font.pixelSize: 9; elide: Text.ElideRight }
-          T { width: parent.width; text: modelData.value; color: root.fg; font.pixelSize: 12; elide: Text.ElideRight } } } }
+          DialNumber { width: parent.width; text: modelData.value; color: root.fg; font: Qt.font({family:Style.font.family,pixelSize:12}) } } } }
     Item { opacity: root.settingsFocus==="battery"?1:0; visible: opacity>.01; x: 18; y: 108; width: parent.width-36; height: 12; T { anchors.verticalCenter: parent.verticalCenter; text: strings.t("battery.history").toUpperCase()
         font.pixelSize: 8 }
-      T { anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+      DialNumber { anchors { right: parent.right; verticalCenter: parent.verticalCenter }
         text: strings.t("battery.usage24h").arg(Commons.I18n.formatNumber(Math.floor(root.batteryHistory.screen/3600))).arg(Commons.I18n.formatNumber(Math.floor(root.batteryHistory.screen%3600/60))).arg(Commons.I18n.formatNumber(Math.round(root.batteryHistory.used)))
-        font.pixelSize: 9 } }
+        color: root.dim; font: Qt.font({family:Style.font.family,pixelSize:9}) } }
     Item { opacity: root.settingsFocus==="battery"?1:0; visible: opacity>.01; x: 18; y: 124; width: parent.width-36; height: 50; Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: 1; color: root.dim; opacity: .18 }
       Row { id: batteryChartRow; anchors.fill: parent; spacing: 2; Repeater { model: root.batteryHistory.columns; delegate: Item { required property var modelData; width: (batteryChartRow.width-46)/24; height: batteryChartRow.height
@@ -135,8 +135,8 @@ Item { id: islandPart; property var island: null; property var root: island; pro
     }
     Column { opacity: root.settingsFocus==="wifi"&&!root.wifiPromptOpen?1:0; visible: opacity>.01; x: 18; y: 54; width: parent.width-36; spacing: 2; Item { width: parent.width; height: 16; T {
           anchors.verticalCenter: parent.verticalCenter; text: strings.t("wifi.networks"); font.pixelSize: 9 }
-        T { anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-          text: root.wifiNetworkRows.length>0?strings.t("wifi.available").arg(root.wifiNetworkRows.length):""; font.pixelSize: 9 } }
+        DialNumber { anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+          text: root.wifiNetworkRows.length>0?strings.t("wifi.available").arg(root.wifiNetworkRows.length):""; color: root.dim; font: Qt.font({family:Style.font.family,pixelSize:9}) } }
       Flickable { id: wifiList; width: parent.width; height: Math.min(wifiColumn.implicitHeight,root.maxCardH-54-16-8); contentWidth: width; contentHeight: wifiColumn.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.VerticalFlick; interactive: contentHeight>height; Column { id: wifiColumn; width: wifiList.width; spacing: 2; Repeater {
             model: root.wifiNetworkRows; delegate: MenuRow { required property var modelData; rowData: modelData; glyph: root.wifiSignalGlyph(modelData.signal); name: modelData.ssid; connected: modelData.connected
@@ -185,8 +185,8 @@ Item { id: islandPart; property var island: null; property var root: island; pro
             MouseArea { id: wifiConnectMouse; anchors.fill: parent; hoverEnabled: true; enabled: !root.wifiPromptBusy; cursorShape: Qt.PointingHandCursor; onClicked: root.submitWifiPrompt() } } } } }
     Column { opacity: root.settingsFocus==="bluetooth"?1:0; visible: opacity>.01; x: 18; y: 54; width: parent.width-36; spacing: 2; Item { width: parent.width; height: 16; T {
           anchors.verticalCenter: parent.verticalCenter; text: root.btAdapter&&root.btAdapter.discovering?strings.t("bluetooth.scanning"):strings.t("bluetooth.paired"); font.pixelSize: 9 }
-        T { anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-          text: root.bluetoothRows.length>0?strings.t("bluetooth.available").arg(root.bluetoothRows.length):""; font.pixelSize: 9 } }
+        DialNumber { anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+          text: root.bluetoothRows.length>0?strings.t("bluetooth.available").arg(root.bluetoothRows.length):""; color: root.dim; font: Qt.font({family:Style.font.family,pixelSize:9}) } }
       Flickable { id: btList; width: parent.width; height: Math.min(btColumn.implicitHeight,root.maxCardH-54-16-8); contentWidth: width; contentHeight: btColumn.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.VerticalFlick; interactive: contentHeight>height; Column { id: btColumn; width: btList.width; spacing: 2; Repeater { model: root.bluetoothRows; delegate: MenuRow {
               required property var modelData; rowData: modelData; glyph: modelData.connected?"󰂱":"󰂯"; name: modelData.name; connected: modelData.connected
@@ -198,24 +198,24 @@ Item { id: islandPart; property var island: null; property var root: island; pro
         font.pixelSize: 10 } }
     Column { opacity: root.settingsFocus==="weather"?1:0; visible: opacity>.01; x: 18; y: 54; width: parent.width-36; spacing: 12; Row { width: parent.width; height: 56; spacing: 12; G {
           anchors.verticalCenter: parent.verticalCenter; text: root.weatherReport?root.weatherReport.glyph:"󰖐"; color: root.weatherReport?root.accent:root.dim; font.pixelSize: 40 }
-        Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width-64; spacing: 1; T { text: root.weatherReport?root.weatherReport.temp:"—"; color: root.fg; font.pixelSize: 28; font.bold: true }
+        Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width-64; spacing: 1; DialNumber { text: root.weatherReport?root.weatherReport.temp:"—"; color: root.fg; font: Qt.font({family:Style.font.family,pixelSize:28,bold:true}) }
           T { width: parent.width; text: root.weatherReport?root.weatherReport.condition:strings.t("weather.updating"); elide: Text.ElideRight; color: root.fg; font.pixelSize: 12 }
           T { width: parent.width; text: root.weatherReport&&root.weatherReport.location!==""?root.weatherReport.location:strings.t("weather.local"); elide: Text.ElideRight; font.pixelSize: 9 } } }
       Row { width: parent.width; height: 28; spacing: 8; Repeater { model: root.weatherDetails; delegate: Column { required property var modelData; width: (parent.width-24)/4; spacing: 2; T {
               width: parent.width; text: modelData.label; font.pixelSize: 8; elide: Text.ElideRight }
-            T { width: parent.width; text: modelData.value; color: root.fg; font.pixelSize: 11; elide: Text.ElideRight } } } }
+            DialNumber { width: parent.width; text: modelData.value; color: root.fg; font: Qt.font({family:Style.font.family,pixelSize:11}) } } } }
       Item { width: parent.width; height: 12; T { anchors.verticalCenter: parent.verticalCenter; text: strings.t("weather.forecast").toUpperCase(); font.pixelSize: 8 }
         T { anchors { right: parent.right; verticalCenter: parent.verticalCenter }
           visible: root.weatherLoading; text: strings.t("weather.updating"); font.pixelSize: 9 } }
       Row { width: parent.width; height: 46; spacing: 8; Repeater { model: root.weatherDays; delegate: Column { required property var modelData; width: (parent.width-16)/3; spacing: 1; T {
               anchors.horizontalCenter: parent.horizontalCenter; text: modelData.label; font.pixelSize: 9 }
             G { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.glyph; font.pixelSize: 18 }
-            T { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.high+" / "+modelData.low; color: root.fg; font.pixelSize: 10 } } } }
+            DialNumber { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.high+" / "+modelData.low; color: root.fg; font: Qt.font({family:Style.font.family,pixelSize:10}) } } } }
       T { width: parent.width; visible: root.weatherError!==""; text: root.weatherError; wrapMode: Text.WordWrap; font.pixelSize: 10 } }
     Column { opacity: root.settingsFocus==="clocks"?1:0; visible: opacity>.01; x: 18; y: 54; width: parent.width-36; spacing: 2; Item { width: parent.width; height: 16; T {
           anchors.verticalCenter: parent.verticalCenter; text: strings.t("clocks.cities").toUpperCase(); font.pixelSize: 9 }
-        T { anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-          text: root.clockZones.length+""; font.pixelSize: 9 } }
+        DialNumber { anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+          text: root.clockZones.length+""; color: root.dim; font: Qt.font({family:Style.font.family,pixelSize:9}) } }
       Flickable { id: clockList; width: parent.width; height: Math.min(clockColumn.implicitHeight,root.maxCardH-54-16-8); contentWidth: width; contentHeight: clockColumn.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.VerticalFlick; interactive: contentHeight>height; Column { id: clockColumn; width: clockList.width; spacing: 2; Repeater {
             model: root.clockRows; delegate: Item { required property var modelData; width: parent.width; height: 38; G { id: clockDayGlyph; anchors { left: parent.left; verticalCenter: parent.verticalCenter }
@@ -224,32 +224,32 @@ Item { id: islandPart; property var island: null; property var root: island; pro
                 spacing: 1; T { width: parent.width; text: modelData.label; elide: Text.ElideRight; color: root.fg; font.pixelSize: 11; font.bold: true }
                 T { width: parent.width; text: modelData.sub; elide: Text.ElideRight; font.pixelSize: 8 } }
               Column { id: clockTime; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                width: 74; spacing: 1; T { width: parent.width; horizontalAlignment: Text.AlignRight; text: modelData.time; color: root.fg; font.pixelSize: 16; font.bold: true }
-                T { width: parent.width; horizontalAlignment: Text.AlignRight; text: modelData.offset; visible: modelData.offset!==""; font.pixelSize: 8 } } } } } }
+                width: 74; spacing: 1; DialNumber { width: parent.width; horizontalAlignment: Text.AlignRight; text: modelData.time; color: root.fg; font: Qt.font({family:Style.font.family,pixelSize:16,bold:true}) }
+                DialNumber { width: parent.width; horizontalAlignment: Text.AlignRight; text: modelData.offset; visible: modelData.offset!==""; color: root.dim; font: Qt.font({family:Style.font.family,pixelSize:8}) } } } } } }
       T { width: parent.width; visible: root.clockZones.length===0; text: strings.t("clocks.empty"); wrapMode: Text.WordWrap; font.pixelSize: 10 } }
     Column { opacity: root.settingsFocus==="agents"?1:0; visible: opacity>.01; x: 18; y: 54; width: parent.width-36; spacing: 3; Item { width: parent.width; height: 18; T {
           anchors.verticalCenter: parent.verticalCenter; text: strings.t("agents.header").toUpperCase(); font.pixelSize: 10 }
-        T { anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-          text: IslandMenus.formatTokens(IslandMenus.totalToday(root.agentRows))+" "+strings.t("agents.today"); font.pixelSize: 10 } }
+        DialNumber { anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+          text: IslandMenus.formatTokens(IslandMenus.totalToday(root.agentRows))+" "+strings.t("agents.today"); color: root.dim; font: Qt.font({family:Style.font.family,pixelSize:10}) } }
       Flickable { id: agentList; width: parent.width; height: Math.min(agentColumn.implicitHeight,root.maxCardH-54-16-8); contentWidth: width; contentHeight: agentColumn.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.VerticalFlick; interactive: contentHeight>height; Column { id: agentColumn; width: agentList.width; spacing: 2; Repeater {
             model: root.agentRows; delegate: Item { required property var modelData; width: parent.width; height: modelData.limits.length>0?60:48; T { anchors { left: parent.left; top: parent.top }
                 width: parent.width-100; text: modelData.name; elide: Text.ElideRight; color: root.fg; font.pixelSize: 12; font.bold: true }
-              T { anchors { right: parent.right; top: parent.top }
-                text: modelData.todayText; color: root.fg; font.pixelSize: 10 }
+              DialNumber { anchors { right: parent.right; top: parent.top }
+                text: modelData.todayText; color: root.fg; font: Qt.font({family:Style.font.family,pixelSize:10}) }
               T { anchors { left: parent.left; top: parent.top; topMargin: 18 }
                 width: parent.width-100; text: modelData.status!==""?modelData.status:modelData.tier!==""?modelData.tier:strings.t("agents.noLimits"); elide: Text.ElideRight; font.pixelSize: 9 }
               Column { anchors { right: parent.right; top: parent.top; topMargin: 19 }
-                width: 92; spacing: 2; visible: modelData.limits.length>0; T { width: parent.width; horizontalAlignment: Text.AlignRight; text: modelData.limitLabel+" "+Math.round(modelData.limitPercent*100)+"%"
-                  color: modelData.limitPercent>=.9?root.urgent:root.dim; font.pixelSize: 9 }
+                width: 92; spacing: 2; visible: modelData.limits.length>0; DialNumber { width: parent.width; horizontalAlignment: Text.AlignRight; text: modelData.limitLabel+" "+Math.round(modelData.limitPercent*100)+"%"
+                  color: modelData.limitPercent>=.9?root.urgent:root.dim; font: Qt.font({family:Style.font.family,pixelSize:9}) }
                 Rectangle { width: parent.width; height: 4; radius: 2; color: root.chip; Rectangle { width: parent.width*IslandMenus.clamp01(modelData.limitPercent); height: parent.height; radius: 2
                     color: modelData.limitPercent>=.9?root.urgent:root.accent } }
-                T { width: parent.width; horizontalAlignment: Text.AlignRight; visible: IslandMenus.formatResetAt(modelData.limitResetAt,root.clockDate.getTime())!==""
-                  text: IslandMenus.formatResetAt(modelData.limitResetAt,root.clockDate.getTime()); font.pixelSize: 9; elide: Text.ElideRight } }
-              T { anchors { right: parent.right; top: parent.top; topMargin: 19 }
-                visible: modelData.limits.length===0&&modelData.balanceText!==""; text: modelData.balanceText+" "+strings.t("agents.left"); color: root.fg; font.pixelSize: 10 }
-              T { anchors { right: parent.right; top: parent.top; topMargin: 19 }
-                visible: modelData.limits.length===0&&modelData.balanceText===""&&modelData.spendText!==""; text: modelData.spendText; color: root.fg; font.pixelSize: 10 } } } } }
+                DialNumber { width: parent.width; horizontalAlignment: Text.AlignRight; visible: IslandMenus.formatResetAt(modelData.limitResetAt,root.clockDate.getTime())!==""
+                  text: IslandMenus.formatResetAt(modelData.limitResetAt,root.clockDate.getTime()); color: root.dim; font: Qt.font({family:Style.font.family,pixelSize:9}) } }
+              DialNumber { anchors { right: parent.right; top: parent.top; topMargin: 19 }
+                visible: modelData.limits.length===0&&modelData.balanceText!==""; text: modelData.balanceText+" "+strings.t("agents.left"); color: root.fg; font: Qt.font({family:Style.font.family,pixelSize:10}) }
+              DialNumber { anchors { right: parent.right; top: parent.top; topMargin: 19 }
+                visible: modelData.limits.length===0&&modelData.balanceText===""&&modelData.spendText!==""; text: modelData.spendText; color: root.fg; font: Qt.font({family:Style.font.family,pixelSize:10}) } } } } }
       T { width: parent.width; visible: root.agentRows.length===0; text: root.agentsLoading?strings.t("agents.reading"):strings.t("agents.empty"); wrapMode: Text.WordWrap; font.pixelSize: 10 } }
     // Liquid Glass morph-from-anchor context menu (modeled on GlassMenu /
     // GlassPopup in liquidglass.onemorethink.dev). The card grows straight out
