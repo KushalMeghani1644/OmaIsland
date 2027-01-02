@@ -101,27 +101,23 @@ Item {
         color: tabItem.selected ? Theme.fg : Theme.dim
         font.pixelSize: 12
       }
-      T {
+      DialNumber {
         anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.verticalCenter; verticalCenterOffset: visible ? 0 : 0 }
         visible: root.tabGlyph(tabItem.modelData) === ""
         width: parent.width - 8
         horizontalAlignment: Text.AlignHCenter
         text: root.tabLabel(tabItem.modelData)
-        elide: Text.ElideRight
         color: tabItem.selected ? Theme.fg : (tabMouse.containsMouse ? Theme.fg : Theme.dim)
-        font.pixelSize: 10
-        font.bold: tabItem.selected
+        font: Qt.font({ family: Style.font.family, pixelSize: 10, bold: tabItem.selected })
       }
-      T {
+      DialNumber {
         visible: root.tabGlyph(tabItem.modelData) !== ""
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 3 }
         width: parent.width - 6
         horizontalAlignment: Text.AlignHCenter
         text: root.tabLabel(tabItem.modelData)
-        elide: Text.ElideRight
         color: tabItem.selected ? Theme.fg : Theme.dim
-        font.pixelSize: 7
-        font.bold: tabItem.selected
+        font: Qt.font({ family: Style.font.family, pixelSize: 7, bold: tabItem.selected })
       }
       MouseArea {
         id: tabMouse

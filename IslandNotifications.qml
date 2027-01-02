@@ -594,13 +594,12 @@ Item {
             border.width: 1
             border.color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.30)
             anchors.verticalCenter: parent.verticalCenter
-            T {
+            DialNumber {
               id: moreBadgeText
               anchors.centerIn: parent
               text: "+" + String(card.stackCount - 1)
               color: root.accent
-              font.pixelSize: 9
-              font.bold: true
+              font: Qt.font({ family: Style.font.family, pixelSize: 9, bold: true })
             }
           }
 
@@ -990,13 +989,12 @@ Item {
                       radius: 9
                       color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.11)
                       anchors.verticalCenter: parent.verticalCenter
-                      T {
+                      DialNumber {
                         id: groupBadge
                         anchors.centerIn: parent
                         text: String(groupItem.group.count)
                         color: root.fg
-                        font.pixelSize: 10
-                        font.bold: true
+                        font: Qt.font({ family: Style.font.family, pixelSize: 10, bold: true })
                       }
                     }
                   }

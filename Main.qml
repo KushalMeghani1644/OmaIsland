@@ -1027,7 +1027,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
         Row { anchors.centerIn: parent; spacing: 10; opacity: root.takeover==="workspace"||root.takeover==="caps"?1:0; visible: opacity>0; Behavior on opacity { NumberAnimation {
               duration: Style.duration(100) } }
           G { width: root.badgeLayout.glyphWidth; text: root.tIcon; color: root.takeover==="caps"?root.accent:root.dim; font.pixelSize: 18; anchors.verticalCenter: parent.verticalCenter }
-          T { width: root.badgeLayout.titleWidth; text: root.tTitle; elide: Text.ElideRight; color: root.fg; font.pixelSize: root.takeover==="caps"?15:22; font.bold: true; anchors.verticalCenter: parent.verticalCenter } }
+          DialNumber { width: root.badgeLayout.titleWidth; text: root.tTitle; color: root.fg; font: Qt.font({family:Style.font.family,pixelSize:root.takeover==="caps"?15:22,bold:true}); anchors.verticalCenter: parent.verticalCenter } }
         Item { anchors.fill: parent; opacity: root.takeover==="charging"||root.takeover==="unplugged"?1:0; visible: opacity>0; Behavior on opacity { NumberAnimation {
               duration: Style.duration(120) } }
           Row { anchors.centerIn: parent; spacing: 12; scale: root.takeover==="charging"?1:.94; Behavior on scale { SpringAnimation { spring: 4.8; damping: .5; epsilon: .01 } }
@@ -1042,7 +1042,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
               G { anchors.centerIn: parent; text: root.takeover==="charging"?"":root.batteryGlyph; color: root.batteryLevelColor; font.pixelSize: root.takeover==="charging"?18:19; scale: root.takeover==="charging"?root.chargePop:1 } }
             DialNumber { width: root.powerLayout.pctWidth; anchors.verticalCenter: parent.verticalCenter; text: Math.round(root.batteryFraction*100)+"%"; color: root.batteryLevelColor; font: Qt.font({family:Style.font.family,pixelSize:21,bold:true}) }
             Column { anchors.verticalCenter: parent.verticalCenter; width: root.powerLayout.columnWidth; spacing: 1; T { width: parent.width; text: root.powerTakeoverTitle; elide: Text.ElideRight; color: root.fg; font.pixelSize: 14; font.bold: true }
-              T { width: parent.width; visible: text!==""; text: root.powerSubtitle; elide: Text.ElideRight; font.pixelSize: 11 } } } }
+              DialNumber { width: parent.width; visible: text!==""; text: root.powerSubtitle; color: root.dim; font: Qt.font({family:Style.font.family,pixelSize:11}) } } } }
         Item { id: menuContentFade; anchors.fill: parent
           opacity: root.confirmOpen ? 0.10 : 1
           Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
@@ -1081,7 +1081,7 @@ Item { id: root; property var shell: null; property var manifest: null; property
             }
             Row {
               anchors.centerIn: parent; spacing: 3; G { text: root.batteryPresent?root.batteryGlyph:"󰂑"; color: root.batteryFraction<=.15?root.urgent:root.fg; font.pixelSize: 14; anchors.verticalCenter: parent.verticalCenter }
-              T { visible: root.batteryPresent; text: Commons.I18n.formatNumber(Math.round(root.batteryFraction*100))+"%"; color: root.fg; font.pixelSize: 10; anchors.verticalCenter: parent.verticalCenter } }
+              DialNumber { visible: root.batteryPresent; text: Commons.I18n.formatNumber(Math.round(root.batteryFraction*100))+"%"; color: root.fg; font: Qt.font({family:Style.font.family,pixelSize:10}); anchors.verticalCenter: parent.verticalCenter } }
             MouseArea { id: batteryShortcutMouse; anchors.fill: parent; hoverEnabled: true; onEntered: root.showTip(strings.t("battery.title")+" settings",parent); onExited: root.hideTip(parent); onClicked: root.toggleSettingsMenu("battery") } }
           RoundChip { box: 24; glyph: root.connectedWifi?"󰤨":Networking.wifiEnabled?"󰤭":"󰤮"; ink: root.connectedWifi?root.fg:root.dim; tip: "Wi-Fi settings"; onHit: root.toggleSettingsMenu("wifi") }
           RoundChip { box: 24; glyph: root.btConnectedName!==""?"󰂱":root.btAdapter&&root.btAdapter.enabled?"󰂯":"󰂲"; ink: root.btAdapter&&root.btAdapter.enabled?root.fg:root.dim; tip: "Bluetooth settings"
@@ -1093,18 +1093,17 @@ Item { id: root; property var shell: null; property var manifest: null; property
             opacity: settingsShortcutButtons.opacity
             visible: settingsShortcutButtons.visible
             z: 10
-            T {
+            DialNumber {
               width: parent.width; horizontalAlignment: Text.AlignRight
               text: Qt.formatTime(root.clockDate, "h:mm AP")
               color: root.fg
-              font.pixelSize: 10
-              font.bold: true
+              font: Qt.font({family:Style.font.family,pixelSize:10,bold:true})
             }
-            T {
+            DialNumber {
               width: parent.width; horizontalAlignment: Text.AlignRight
               text: Qt.formatDate(root.clockDate, "ddd, d MMM")
               color: root.dim
-              font.pixelSize: 9
+              font: Qt.font({family:Style.font.family,pixelSize:9})
             }
           }
         }

@@ -51,5 +51,5 @@ Item { id: islandPart; property var island: null; property var root: island; pro
     T { anchors.centerIn: launcherList; visible: root.launcherResults.length===0; text: strings.t("launcher.noResults"); font.pixelSize: 12 }
     Item { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 18; rightMargin: 18; bottomMargin: 8 }
       height: 20; T { anchors.verticalCenter: parent.verticalCenter; text: root.launcherMenuView?strings.t("launcher.menuHint"):strings.t("launcher.hint"); font.pixelSize: 10 }
-      T { anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-        text: root.launcherSearching?strings.t("launcher.searching"):strings.t("launcher.results").arg(root.launcherResults.length); font.pixelSize: 10 } } } }
+      DialNumber { anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+        text: root.launcherSearching?strings.t("launcher.searching"):strings.t("launcher.results").arg(root.launcherResults.length); color: root.dim; font: Qt.font({ family: Style.font.family, pixelSize: 10 }) } } } }

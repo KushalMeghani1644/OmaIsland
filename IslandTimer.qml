@@ -86,10 +86,10 @@ Item {
             font.pixelSize: 14
             font.bold: true
           }
-          T {
+          DialNumber {
             text: islandPart.stateLabel + " · Cycle " + islandPart.cycleDone + " · Today " + islandPart.totalFocus
             color: root.dim
-            font.pixelSize: 10
+            font: Qt.font({ family: Style.font.family, pixelSize: 10 })
           }
         }
       }

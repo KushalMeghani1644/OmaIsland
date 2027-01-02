@@ -45,8 +45,8 @@ Item { id: islandPart; property var island: null; property var root: island; pro
     GlassSurface { anchors.fill: parent; radius: tile.radius; tintAlpha: 0.062; sheen: 0.72; rim: 0.80; depth: 0.88 }
     Rectangle { anchors.fill: parent; radius: tile.radius; color: "transparent"; border.width: 1; border.color: Qt.rgba(root.fg.r,root.fg.g,root.fg.b,.11) }
     T { anchors { left: parent.left; leftMargin: 8; top: parent.top; topMargin: 5 } text: tile.label; font.pixelSize: 8; font.letterSpacing: .5 }
-    T { anchors { right: parent.right; rightMargin: 8; top: parent.top; topMargin: 3 } text: tile.value; color: tile.valueColor; font.pixelSize: 13; font.bold: true }
-    T { anchors { left: parent.left; leftMargin: 8; right: parent.right; rightMargin: 8; top: parent.top; topMargin: 21 } text: tile.sub; elide: Text.ElideRight; font.pixelSize: 8 }
+    DialNumber { anchors { right: parent.right; rightMargin: 8; top: parent.top; topMargin: 3 } text: tile.value; color: tile.valueColor; font: Qt.font({ family: Style.font.family, pixelSize: 13, bold: true }) }
+    DialNumber { x: 8; y: 21; width: parent.width - 16; text: tile.sub; color: root.dim; font: Qt.font({ family: Style.font.family, pixelSize: 8 }) }
     Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 8; rightMargin: 8; bottomMargin: 6 } height: 3; radius: 1.5; color: root.chip
       Rectangle { width: parent.width*Math.max(0,Math.min(1,tile.fraction)); height: parent.height; radius: 1.5; color: tile.barColor
         Behavior on width { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } } } } }
@@ -113,10 +113,10 @@ Item { id: islandPart; property var island: null; property var root: island; pro
           Column { anchors { left: rowLead.right; leftMargin: 7; right: cpuValue.left; rightMargin: 6; verticalCenter: parent.verticalCenter } spacing: 0
             T { width: parent.width; text: processRow.proc.comm; elide: Text.ElideRight; color: root.fg; font.pixelSize: 11; font.bold: processRow.proc.isApp }
             T { width: parent.width; text: processRow.subtitle; elide: Text.ElideRight; color: root.dim; font.pixelSize: 8; opacity: .9 } }
-          T { id: cpuValue; anchors { right: ramValue.left; rightMargin: 8; verticalCenter: parent.verticalCenter } width: 44; horizontalAlignment: Text.AlignRight
-            text: SystemModel.formatCpu(processRow.proc.cpu); color: processRow.proc.cpu>=50?root.urgent:processRow.proc.cpu>=1?root.fg:root.dim; font.pixelSize: 10; font.bold: processRow.proc.cpu>=1 }
-          T { id: ramValue; anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } width: 44; horizontalAlignment: Text.AlignRight
-            text: SystemModel.formatMemoryShort(processRow.proc.rss); color: root.fg; opacity: .86; font.pixelSize: 10 }
+          DialNumber { id: cpuValue; anchors { right: ramValue.left; rightMargin: 8; verticalCenter: parent.verticalCenter } width: 44; horizontalAlignment: Text.AlignRight
+            text: SystemModel.formatCpu(processRow.proc.cpu); color: processRow.proc.cpu>=50?root.urgent:processRow.proc.cpu>=1?root.fg:root.dim; font: Qt.font({ family: Style.font.family, pixelSize: 10, bold: processRow.proc.cpu>=1 }) }
+          DialNumber { id: ramValue; anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } width: 44; horizontalAlignment: Text.AlignRight
+            text: SystemModel.formatMemoryShort(processRow.proc.rss); color: root.fg; opacity: .86; font: Qt.font({ family: Style.font.family, pixelSize: 10 }) }
           MouseArea { id: rowMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
             onClicked: { root.selectSystem(processRow.proc.pid);if(root.systemInput)root.systemInput.forceActiveFocus() } } } }
       Column { anchors.centerIn: parent; width: parent.width-28; spacing: 6; visible: root.systemVisibleProcesses.length===0

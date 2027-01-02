@@ -138,13 +138,12 @@ Item {
             Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
           }
           T { x: 0; y: 0; text: strings.t("system.cpu"); font.pixelSize: 10 }
-          T {
+          DialNumber {
             anchors.right: parent.right
             anchors.top: parent.top
             text: Math.round(root.cpuNow * 100) + "%"
             color: root.fg
-            font.pixelSize: 11
-            font.bold: true
+            font: Qt.font({ family: Style.font.family, pixelSize: 11, bold: true })
           }
           Row {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
@@ -192,13 +191,12 @@ Item {
             Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
           }
           T { x: 0; y: 0; text: strings.t("system.memory"); font.pixelSize: 10 }
-          T {
+          DialNumber {
             anchors.right: parent.right
             anchors.top: parent.top
             text: root.memNow + "%"
             color: root.fg
-            font.pixelSize: 11
-            font.bold: true
+            font: Qt.font({ family: Style.font.family, pixelSize: 11, bold: true })
           }
           Rectangle {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 12 }
@@ -238,13 +236,12 @@ Item {
             Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
           }
           T { x: 0; y: 0; text: strings.t("system.temperature"); font.pixelSize: 10 }
-          T {
+          DialNumber {
             anchors.right: parent.right
             anchors.top: parent.top
             text: root.tempNow >= 0 ? root.tempNow.toFixed(1) + "°C" : "—"
             color: root.tempNow >= 85 ? root.urgent : root.tempNow >= 72 ? root.orange : root.fg
-            font.pixelSize: 11
-            font.bold: true
+            font: Qt.font({ family: Style.font.family, pixelSize: 11, bold: true })
           }
           Rectangle {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 12 }
@@ -287,8 +284,8 @@ Item {
           Column {
             anchors { right: parent.right; bottom: parent.bottom }
             spacing: 3
-            T { anchors.right: parent.right; text: "↓ " + root.rate(root.rxRate); color: root.fg; font.pixelSize: 10 }
-            T { anchors.right: parent.right; text: "↑ " + root.rate(root.txRate); font.pixelSize: 10 }
+            DialNumber { anchors.right: parent.right; text: "↓ " + root.rate(root.rxRate); color: root.fg; font: Qt.font({ family: Style.font.family, pixelSize: 10 }) }
+            DialNumber { anchors.right: parent.right; text: "↑ " + root.rate(root.txRate); color: root.dim; font: Qt.font({ family: Style.font.family, pixelSize: 10 }) }
           }
           MouseArea {
             id: statNetMouse
